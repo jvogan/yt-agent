@@ -11,11 +11,13 @@ Use this checklist before each tagged release.
 
 ## Release validation
 
-- Run `uv sync --dev`.
+- Run `uv sync --locked --dev`.
 - Run `uv run ruff check .`.
-- Run `uv run pytest`.
+- Run `uv run ruff format --check .`.
+- Run `uv run mypy`.
+- Run `uv run pytest --cov`.
 - Run `uv build`.
-- Run `uv run --with twine twine check dist/*`.
+- Run `uv tool run --from twine==7.0.0 twine check --strict dist/*`.
 - Run `uv tool run --from . yt-agent --help`.
 - Confirm the GitHub Actions `Secret Scan` job passed on the release candidate branch or `main`.
 
@@ -30,6 +32,7 @@ Use this checklist before each tagged release.
 ## GitHub release prep
 
 - Draft release notes from `CHANGELOG.md`.
+- Replace the 0.4.0 source-install notices in the README, getting-started guide, agent workflows, and skill once that version is published to PyPI; update the changelog's release date at tagging time.
 - Clean `dist/` before building and verify `twine check dist/*` against only the current release artifacts.
 - Delete stale merged remote branches after confirming they are no longer needed.
 - Verify repository description, topics, and social preview image are up to date.

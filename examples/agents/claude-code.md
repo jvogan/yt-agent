@@ -7,7 +7,9 @@ Constraints:
 - Add --output json to every command whose output you parse.
 - Pass --select when a command would otherwise prompt.
 - Run the downloads, audio extractions, and clip cuts I ask for directly with --quiet --output json.
-- Run --dry-run --output json first for cleanup, library remove, repair --apply, backup restore, any --force overwrite, unselected playlist or batch downloads, and any step I ask to preview.
+- Run --dry-run --output json first for cleanup, library remove, backup restore, overwrites that support --dry-run, unselected playlist or batch downloads, and any step I ask to preview.
+- Preview repairs with repair --output json before repair --apply; repair has no --dry-run flag.
+- Check the destination before backup create --force; it has no --dry-run flag.
 - Treat transcript:12 and chapter:3 style clip IDs as short-lived.
 - If a mutation exits with code 7, wait for the other yt-agent operation to finish, then retry.
 

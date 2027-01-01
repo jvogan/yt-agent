@@ -131,8 +131,9 @@ separately when you need a complete operational clone.
 - Catalog/library JSON rows use `output_path` for the local media path.
 - `library channels --output json` returns row objects with a single `channel` key.
 - Use `--select` in JSON mode for commands that would otherwise prompt.
-- Run explicitly requested downloads, clips, indexing, curation, and queue additions directly with `--quiet`.
-- Preview with `--dry-run` before `cleanup`, `library remove`, `repair --apply`, `backup restore`, any `--force` overwrite, and playlist or batch downloads not narrowed with `--select`.
+- Run explicitly requested downloads, clips, indexing, curation, and queue additions directly with `--output json`. Add `--quiet` only to `download`, `grab`, `index`, `clips grab`, `sync run`, and `cleanup`.
+- Preview with `--dry-run` before `cleanup`, `library remove`, `backup restore`, overwrites that support `--dry-run`, and playlist or batch downloads not narrowed with `--select`.
+- Preview repairs with `repair --output json` before `repair --apply`; `repair` has no `--dry-run`. Check the destination before `backup create --force`, which also has no `--dry-run`.
 - For teams that require a confirmation step before every write, see [approval-safe-download.md](../examples/agents/approval-safe-download.md).
 - Clip result IDs such as `transcript:12` are short-lived handles, not durable identifiers.
 

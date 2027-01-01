@@ -2,7 +2,7 @@
 
 This page maps `yt-agent` into six repeatable workflows. A person can run each one at the terminal, or an agent can drive it with `--output json`, `--select`, and `--quiet`.
 
-Agents run explicitly requested work directly. They preview with `--dry-run --output json` first for destructive or broad operations: `cleanup`, `library remove`, `repair --apply`, `backup restore`, `--force` overwrites, and playlist or batch downloads not narrowed with `--select`. Teams that want a confirmation step before every write can use [approval-safe-download.md](../examples/agents/approval-safe-download.md).
+Agents run explicitly requested work directly. They preview with `--dry-run --output json` first for destructive or broad operations: `cleanup`, `library remove`, `backup restore`, overwrites that support `--dry-run`, and playlist or batch downloads not narrowed with `--select`. Preview repairs with `repair --output json` before `repair --apply`; `repair` has no `--dry-run`. Check the destination before `backup create --force`, which also has no `--dry-run`. Teams that want a confirmation step before every write can use [approval-safe-download.md](../examples/agents/approval-safe-download.md).
 
 ## 1. Direct download
 

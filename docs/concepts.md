@@ -74,12 +74,12 @@ For agents and scripts, prefer `json`.
 
 ## Mutation safety
 
-Mutating commands support two flags for unattended use:
+Many mutating commands support these flags for unattended use; check the command help for availability:
 
 - `--dry-run` reports the plan without writing files or changing the catalog
 - `--quiet` suppresses progress output
 
-Run explicitly requested downloads, clips, and indexing directly. Preview destructive or broad operations with `--dry-run` first: `cleanup`, `library remove`, `repair --apply`, `backup restore`, `--force` overwrites, and playlist or batch downloads not narrowed with `--select`.
+Run explicitly requested downloads, clips, and indexing directly. Preview destructive or broad operations with `--dry-run` first: `cleanup`, `library remove`, `backup restore`, overwrites that support `--dry-run`, and playlist or batch downloads not narrowed with `--select`. Preview repairs with `repair --output json` before `repair --apply`; `repair` has no `--dry-run`. Check the destination before `backup create --force`, which also has no `--dry-run`.
 
 Mutating commands also serialize through a local operation lock. If another mutation is already running, the next mutation exits with code `7`.
 

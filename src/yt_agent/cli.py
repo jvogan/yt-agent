@@ -28,7 +28,7 @@ from typer._completion_shared import install as typer_completion_install
 from yt_agent import __version__, yt_dlp
 from yt_agent.archive import ensure_archive_file
 from yt_agent.config import Settings, load_settings, render_default_config
-from yt_agent.curation import CurationStore
+from yt_agent.curation import CurationStore, validate_bookmark_timestamp
 from yt_agent.errors import (
     DependencyError,
     ExitCode,
@@ -2157,6 +2157,7 @@ def curate_bookmark_command(
     config: Path | None = typer.Option(None, "--config"),
 ) -> None:
     def _command() -> None:
+        validate_bookmark_timestamp(timestamp_seconds)
         bookmark_id = (
             None
             if dry_run

@@ -8,8 +8,9 @@ Use this page when you write repository instructions, agent prompts, or shell au
 
 - Add `--output json` to every command whose output you parse.
 - Use `--select` on commands that would otherwise prompt.
-- Run explicitly requested downloads, audio extractions, clip cuts, indexing, curation, and queue additions directly with `--quiet`.
-- Preview with `--dry-run --output json` before `cleanup`, `library remove`, `repair --apply`, `backup restore`, any `--force` overwrite, and playlist or batch downloads not narrowed with `--select`. Also preview when the operator asks for one.
+- Run explicitly requested downloads, audio extractions, clip cuts, indexing, curation, and queue additions directly with `--output json`. Add `--quiet` only where supported: `download`, `grab`, `index`, `clips grab`, `sync run`, and `cleanup`.
+- Preview with `--dry-run --output json` before `cleanup`, `library remove`, `backup restore`, overwrites that support `--dry-run`, and playlist or batch downloads not narrowed with `--select`. Also preview when the operator asks for one.
+- Preview repairs with `repair --output json`, then use `repair --apply`; `repair` has no `--dry-run` flag. `backup create --force` also has no `--dry-run`; check the destination before overwriting it.
 - Treat clip result IDs such as `transcript:12` as short-lived handles.
 - Mutating commands are serialized through a local operation lock. Exit code `7` means another mutation is already running.
 - `index refresh` and `index add` are local-first by default. Add `--fetch-subs` when transcript coverage matters.
@@ -22,14 +23,14 @@ brew install yt-dlp ffmpeg       # macOS
 # python3 -m pip install -U yt-dlp && sudo apt-get install -y ffmpeg  # Linux
 
 # 2. Install yt-agent
-uv tool install yt-agent
-# or: uv tool install git+https://github.com/jvogan/yt-agent
+uv tool install git+https://github.com/jvogan/yt-agent
+yt-agent --version
 
 # 3. Verify
 yt-agent doctor --deep --output json
 ```
 
-`ffmpeg` is required for audio extraction and local clip extraction. `fzf` is optional. To give an agent the full command contract, install [skills/yt-agent/SKILL.md](../skills/yt-agent/SKILL.md) as a skill.
+This guide and the skill require the 0.4.0 source version until it is published on PyPI; `uv tool install yt-agent` currently installs 0.3.0. `ffmpeg` is required for audio extraction and local clip extraction. `fzf` is optional. To give an agent the full command contract, install [skills/yt-agent/SKILL.md](../skills/yt-agent/SKILL.md) as a skill.
 
 ## Core workflows
 
@@ -217,7 +218,9 @@ Rules:
 - Add --output json to every command whose output you parse
 - Use --select on commands that would otherwise prompt
 - Run requested downloads, audio extractions, clips, and indexing directly with --quiet
-- Preview with --dry-run before cleanup, library remove, repair --apply, backup restore, --force overwrites, and unselected playlist or batch downloads
+- Preview with --dry-run before cleanup, library remove, backup restore, overwrites that support --dry-run, and unselected playlist or batch downloads
+- Preview repairs with repair --output json before repair --apply; repair has no --dry-run flag
+- Check the destination before backup create --force; it has no --dry-run flag
 - Treat clip result IDs as short-lived handles
 - If a command exits 7, another yt-agent mutation is running; wait, then retry
 

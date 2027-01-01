@@ -61,6 +61,7 @@ jobs:
           - "3.12"
           - "3.13"
           - "3.14"
+          - "3.15"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Hygiene
@@ -130,3 +131,19 @@ jobs:
       - name: Install smoke
         run: |
           uv tool run --from . yt-agent --help
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build image
+        run: docker build --tag yt-agent:ci .
+      - name: Check non-root runtime and tools
+        run: |
+          docker run --rm --entrypoint python yt-agent:ci -c \
+            'import os, shutil; assert os.getuid() != 0; assert all(shutil.which(tool) for tool in ("yt-dlp", "ffmpeg", "ffprobe"))'
+      - name: CLI smoke
+        run: |
+          docker run --rm yt-agent:ci --version
+          docker run --rm yt-agent:ci doctor --deep --output json
