@@ -354,7 +354,7 @@ Project artwork:
 
 ## Docker
 
-The multi-stage `Dockerfile` builds a wheel with `uv build` and installs it into a `python:3.12-slim` image that runs as non-root `ytuser` (`/home/ytuser`) with `yt-dlp[default]==2026.12.12` and `ffmpeg`.
+The multi-stage `Dockerfile` builds a wheel with `uv build` and installs it into a `python:3.15-slim` image that runs as non-root `ytuser` (`/home/ytuser`) with `yt-dlp[default]==2026.12.12` and `ffmpeg`.
 
 ```bash
 docker build -t yt-agent .
