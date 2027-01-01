@@ -91,6 +91,16 @@ def test_curation_validates_user_values(tmp_path: Path) -> None:
         store.add_tag("missing", "tag")
 
 
+@pytest.mark.parametrize("timestamp", [float("nan"), float("inf"), float("-inf")])
+def test_bookmark_rejects_nonfinite_timestamps(tmp_path: Path, timestamp: float) -> None:
+    _, store = _store(tmp_path)
+
+    with pytest.raises(InvalidInputError, match="timestamp must be finite"):
+        store.add_bookmark("abc123def45", timestamp)
+
+    assert store.list_all(video_id="abc123def45")["bookmarks"] == []
+
+
 def test_backup_round_trip_includes_user_curation(tmp_path: Path) -> None:
     catalog, store = _store(tmp_path / "source")
     store.set_annotation("abc123def45", note="Keep this", rating=4)

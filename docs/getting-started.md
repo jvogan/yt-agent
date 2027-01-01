@@ -49,18 +49,23 @@ sudo apt-get install -y ffmpeg fzf
 
 ## Install yt-agent
 
+This guide describes the 0.4.0 source version. Until 0.4.0 is published on PyPI,
+install from the repository; `uv tool install yt-agent` and `pipx install yt-agent`
+install the older 0.3.0 release.
+
 ### With [`uv`](https://docs.astral.sh/uv/) (recommended)
 
 ```bash
-uv tool install yt-agent
-# or the latest source: uv tool install git+https://github.com/jvogan/yt-agent
+uv tool install git+https://github.com/jvogan/yt-agent
+yt-agent --version
 yt-agent doctor
 ```
 
 ### With `pipx`
 
 ```bash
-pipx install yt-agent
+pipx install git+https://github.com/jvogan/yt-agent
+yt-agent --version
 yt-agent doctor
 ```
 

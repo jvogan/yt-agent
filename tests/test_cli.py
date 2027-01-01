@@ -669,6 +669,22 @@ def test_curate_commands_persist_and_search_user_metadata(settings, monkeypatch)
     assert json.loads(search_result.stdout)["results"][0]["video_id"] == "abc123def45"
 
 
+@pytest.mark.parametrize("timestamp", ["nan", "inf", "-inf", "-1"])
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_curate_bookmark_rejects_invalid_timestamps_without_writing(
+    settings, monkeypatch, timestamp: str, dry_run: bool
+) -> None:
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+    args = ["curate", "bookmark", "--output", "json"]
+    if dry_run:
+        args.append("--dry-run")
+    result = runner.invoke(app, [*args, "--", "abc123def45", timestamp])
+
+    assert result.exit_code == 4
+    assert "timestamp must be finite" in json.loads(result.stderr)["message"]
+    assert not settings.catalog_file.exists()
+
+
 def test_curate_dry_run_does_not_write(settings, monkeypatch) -> None:
     monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
     _upsert_catalog_video(settings, "abc123def45")

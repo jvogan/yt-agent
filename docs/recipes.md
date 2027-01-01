@@ -178,7 +178,8 @@ Starter script: [examples/scripts/library-cleanup-preview.sh](../examples/script
 ## Agent defaults
 
 - Run requested downloads, audio extractions, and clips directly with `--quiet --output json`.
-- Preview with `--dry-run` before `cleanup`, `library remove`, `repair --apply`, `backup restore`, `--force` overwrites, and unselected playlist or batch downloads.
+- Preview with `--dry-run` before `cleanup`, `library remove`, `backup restore`, overwrites that support `--dry-run`, and unselected playlist or batch downloads.
+- Preview repairs with `repair --output json` before `repair --apply`; `repair` has no `--dry-run`. Check the destination before `backup create --force`, which also has no `--dry-run`.
 - Use `--select` in JSON mode on commands that would otherwise prompt.
 - If a mutation exits with code `7`, another `yt-agent` mutation is running. Wait, then retry.
 

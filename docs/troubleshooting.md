@@ -102,6 +102,7 @@ yt-agent clips grab --video-id VIDEO_ID --start-seconds 12.5 --end-seconds 18.0 
   - use `--output json`
   - add `--select` on commands that would otherwise prompt
   - run requested downloads and clips directly with `--quiet`
-  - preview `cleanup`, `library remove`, `repair --apply`, and `backup restore` with `--dry-run` first
+  - preview `cleanup`, `library remove`, and `backup restore` with `--dry-run` first
+  - preview repairs with `repair --output json` before `repair --apply`; `repair` has no `--dry-run` flag
 
 For richer examples, see [docs/recipes.md](recipes.md) and the copy-paste prompts in [examples/agents/](../examples/agents/).

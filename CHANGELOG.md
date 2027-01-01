@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is inspired by Keep a Changelog, and this project follows pre-1.0 semantic versioning.
 
-## [0.4.0] - 2026-12-31
+## [0.4.0] - Unreleased
 
 ### Added
 
@@ -24,6 +24,8 @@ The format is inspired by Keep a Changelog, and this project follows pre-1.0 sem
 
 ### Fixed
 
+- Rejected non-finite and negative bookmark timestamps before writing or rendering a dry run,
+  preserving valid JSON output and restorable catalog backups.
 - Preserved local paths and richer nullable metadata during remote re-indexing.
 - Made chapter, transcript, and playlist refresh authoritative only after their source was
   inspected, and made fallback playlist IDs deterministic.
@@ -63,6 +65,8 @@ The format is inspired by Keep a Changelog, and this project follows pre-1.0 sem
 
 ### Documentation
 
+- Distinguished the 0.4.0 source installation from the published 0.3.0 package and aligned agent
+  recipes with command-specific `--quiet`, repair preview, and overwrite flags.
 - Rewrote `skills/yt-agent/SKILL.md` for the 0.4.0 command surface. Agents run requested
   downloads, audio extractions, and clips directly and preview destructive or broad operations
   with `--dry-run`. The skill no longer depends on relative links into `docs/`.

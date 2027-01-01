@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
 from yt_agent.catalog import CatalogStore
 from yt_agent.errors import InvalidInputError
+
+
+def validate_bookmark_timestamp(timestamp_seconds: float) -> None:
+    if not math.isfinite(timestamp_seconds) or timestamp_seconds < 0:
+        raise InvalidInputError("Bookmark timestamp must be finite and non-negative.")
 
 
 class CurationStore:
@@ -92,9 +98,8 @@ class CurationStore:
     def add_bookmark(
         self, video_id: str, timestamp_seconds: float, *, label: str = "", note: str = ""
     ) -> int:
+        validate_bookmark_timestamp(timestamp_seconds)
         self._require_video(video_id)
-        if timestamp_seconds < 0:
-            raise InvalidInputError("Bookmark timestamp must not be negative.")
         with self.catalog.connect() as conn:
             cursor = conn.execute(
                 """INSERT INTO bookmarks
