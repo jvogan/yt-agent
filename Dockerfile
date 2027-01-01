@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 
 ARG UV_VERSION=0.14.0
 
@@ -16,7 +16,7 @@ COPY src ./src
 RUN uv build
 
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ARG YT_DLP_VERSION=2026.12.12
 
