@@ -7,11 +7,12 @@
 - Playlist entry selection
 - SQLite + FTS5 catalog
 - Transcript/chapter clip search
-- Textual TUI for catalog browsing
+- Textual TUI for paged catalog browsing, local playback, and download queueing
 - Deep verification and safe repair previews
 - Saved-source sync and a persistent synchronous retry queue
 - Transcript export/local generation, comments FTS, smart clips, and media previews
-- Live recording plus safe local/timestamp playback
+- Live recording plus safe local/timestamp playback through `mpv` or the system opener
+- Audio extraction with selectable codec and quality, and per-invocation download directories
 - User notes, ratings, tags, collections, and bookmarks
 - Versioned backup/restore of core indexed content, comments, and curation data
 

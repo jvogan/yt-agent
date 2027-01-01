@@ -33,7 +33,7 @@ Unset variables do nothing. Set variables take precedence over TOML. Invalid ove
 - Append a manifest row only after a successful download
 - Trigger best-effort indexing for downloaded items
 
-Use `--audio` for audio-only downloads and `--fetch-subs` when subtitle sidecars are important for later transcript search.
+Use `--audio` for audio-only downloads and `--fetch-subs` when subtitle sidecars matter for later transcript search. Use `--output-dir PATH` to write one invocation somewhere other than `download_root`.
 
 ## What `index refresh` and `index add` do
 
@@ -74,10 +74,12 @@ For agents and scripts, prefer `json`.
 
 ## Mutation safety
 
-Mutating commands support two operator-safe patterns:
+Mutating commands support two flags for unattended use:
 
-- `--dry-run` previews what would happen without writing files or changing the catalog
-- `--quiet` reduces non-essential output once the action is approved
+- `--dry-run` reports the plan without writing files or changing the catalog
+- `--quiet` suppresses progress output
+
+Run explicitly requested downloads, clips, and indexing directly. Preview destructive or broad operations with `--dry-run` first: `cleanup`, `library remove`, `repair --apply`, `backup restore`, `--force` overwrites, and playlist or batch downloads not narrowed with `--select`.
 
 Mutating commands also serialize through a local operation lock. If another mutation is already running, the next mutation exits with code `7`.
 
@@ -94,18 +96,23 @@ This is the recommended path for coding agents and scripts.
 ## Download flags
 
 - `--audio` downloads audio only
+- `--audio-codec` sets the extracted audio codec in `--audio` mode: `mp3` (default), `m4a`, `opus`, `flac`, `wav`, or `best`
+- `--audio-quality` sets yt-dlp audio quality in `--audio` mode: VBR `0` (best) to `10`, or a bitrate such as `320K`
+- `--output-dir PATH` overrides the download root for one invocation
 - `--fetch-subs` saves subtitle files alongside media during download or indexing
 - `--auto-subs` includes auto-generated subtitles (requires `--fetch-subs`)
 - `--from-file FILE` reads URLs or IDs from a text file
 
 ## TUI expectations
 
-The TUI is a catalog browser, not a full media workstation.
+The TUI is a paged catalog browser with a small set of actions. See [tui.md](tui.md) for key bindings.
 
-- Good at browsing indexed videos, playlists, transcript previews, and chapters
-- Good at opening local media
-- Not the primary surface for downloads, clip extraction, or queue management
+- Browses indexed videos 50 rows per page, with database-backed search across title, channel, and video ID
+- Opens local media through the platform launcher
+- Copies a video ID for a clip-search workflow
+- Adds a persistent download job to the queue; run it with `yt-agent queue run-next`
+- Clip extraction, curation, sync, and maintenance stay in the CLI
 
 ## Clip result IDs
 
-Clip result IDs such as `transcript:12` or `chapter:3` are intended for immediate use after search. They should not be treated as durable identifiers across catalog rebuilds or reindexing.
+Clip result IDs such as `transcript:12` or `chapter:3` are for immediate use after search. A catalog rebuild or reindex can assign them to different hits, so store `--video-id`, `--start-seconds`, and `--end-seconds` when you need a durable reference.

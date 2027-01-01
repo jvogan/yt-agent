@@ -25,7 +25,7 @@ from yt_agent.security import sanitize_terminal_text
 READ_OUTPUT_HELP = "Render output as table, json, or plain text."
 OUTPUT_MODES = {"table", "json", "plain"}
 MUTATION_SCHEMA_VERSION = 1
-MINIMUM_SAFE_YT_DLP_VERSION = "2026.06.09"
+MINIMUM_SAFE_YT_DLP_VERSION = "2026.12.12"
 
 console = Console()
 error_console = Console(stderr=True)
@@ -290,8 +290,8 @@ def _deep_doctor_capabilities() -> list[dict[str, Any]]:
             "installed": False,
             "version": "",
             "detail": (
-                "yt-agent does not store or expose browser cookies; use a protected external "
-                "yt-dlp configuration only when necessary."
+                "yt-agent does not store or expose browser cookies; configure authentication "
+                "externally in yt-dlp if needed."
             ),
         },
         {
@@ -352,7 +352,7 @@ def _doctor_payload(settings: Settings, *, deep: bool = False) -> dict[str, Any]
             "status": _platform_status(),
             "supported_platforms": ["darwin", "linux"],
             "windows": "experimental",
-            "tui": "read-mostly catalog browser",
+            "tui": "interactive catalog browser with pagination and download queueing",
             "notes": (
                 "Search, download, and clip behavior depend on external tools such as "
                 "yt-dlp and ffmpeg."

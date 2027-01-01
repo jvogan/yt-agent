@@ -40,9 +40,9 @@ That confirms tools, paths, and platform status in one place.
 ### Another operation is already running
 
 - Symptom: a mutating command exits with code `7`.
-- Meaning: another `download`, `grab`, `index`, `clips grab`, or `library remove` command is holding the local operation lock.
+- Meaning: another mutating command, such as `download`, `grab`, `index`, `clips grab`, or `library remove`, holds the local operation lock.
 - Fix: wait for the other mutation to finish, then retry.
-- Agent note: do not blindly retry in a tight loop. Back off and try again after the active operation completes.
+- Agent note: back off between retries instead of retrying in a tight loop.
 
 ### Search returns no results
 
@@ -72,6 +72,14 @@ yt-agent index add "URL" --fetch-subs --output json
 yt-agent index add "URL" --fetch-subs --auto-subs --output json
 ```
 
+### Audio flags fail with exit code `4`
+
+- Symptom: `download` or `grab` exits `4` when you pass `--audio-codec` or `--audio-quality`.
+- Fix:
+  - add `--audio`; both flags apply only in audio mode
+  - use a codec from `mp3`, `m4a`, `opus`, `flac`, `wav`, or `best`
+  - use a quality from `0` to `10`, or a bitrate such as `192K` or `320K`
+
 ### Clip result IDs look stale
 
 - Symptom: a previous `transcript:12` or `chapter:3` no longer resolves.
@@ -84,7 +92,7 @@ yt-agent index add "URL" --fetch-subs --auto-subs --output json
 yt-agent clips grab --video-id VIDEO_ID --start-seconds 12.5 --end-seconds 18.0 --output json
 ```
 
-## Human-safe and agent-safe defaults
+## Human and agent defaults
 
 - Human operators:
   - use prompt mode
@@ -93,7 +101,7 @@ yt-agent clips grab --video-id VIDEO_ID --start-seconds 12.5 --end-seconds 18.0 
 - Agents:
   - use `--output json`
   - add `--select` on commands that would otherwise prompt
-  - use `--dry-run` before approval-gated mutations
-  - use `--quiet` once the action is approved
+  - run requested downloads and clips directly with `--quiet`
+  - preview `cleanup`, `library remove`, `repair --apply`, and `backup restore` with `--dry-run` first
 
 For richer examples, see [docs/recipes.md](recipes.md) and the copy-paste prompts in [examples/agents/](../examples/agents/).

@@ -7,9 +7,9 @@
 | Tool | Status | Purpose |
 |---|---|---|
 | `yt-dlp` | **Required** | Search, metadata, downloads |
-| `ffmpeg` | Optional for basic use | Required for local clip extraction and some post-processing |
+| `ffmpeg` | Optional for basic use | Required for audio extraction, local clip extraction, and previews |
 | `fzf` | Optional | Terminal multi-select (falls back to prompt mode) |
-| `mpv` | Optional | Reserved for future preview support |
+| `mpv` | Optional | Preferred player for `play` and `open` (falls back to the system opener) |
 
 | Platform | Status |
 |---|---|
@@ -52,14 +52,15 @@ sudo apt-get install -y ffmpeg fzf
 ### With [`uv`](https://docs.astral.sh/uv/) (recommended)
 
 ```bash
-uv tool install git+https://github.com/jvogan/yt-agent
+uv tool install yt-agent
+# or the latest source: uv tool install git+https://github.com/jvogan/yt-agent
 yt-agent doctor
 ```
 
 ### With `pipx`
 
 ```bash
-pipx install git+https://github.com/jvogan/yt-agent
+pipx install yt-agent
 yt-agent doctor
 ```
 
@@ -81,7 +82,7 @@ yt-agent config init     # optional: write a starter config
 yt-agent config path     # show where config and data live
 ```
 
-The generated config uses the same defaults as [`config/config.sample.toml`](../config/config.sample.toml). All settings are optional - `yt-agent` works out of the box with sensible defaults.
+The generated config uses the same defaults as [`config/config.sample.toml`](../config/config.sample.toml). Every setting is optional; `yt-agent` runs with the defaults when no config file exists.
 
 ## Shell Completion
 
@@ -97,11 +98,21 @@ For shell-by-shell notes and team-friendly setup guidance, see [shell-completion
 
 ### Direct download
 
-If you already have a URL or video ID, this is the fastest path:
+If you already have a URL or video ID, use `download`:
 
 ```bash
 yt-agent download "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 yt-agent download dQw4w9WgXcQ --dry-run
+```
+
+### Download audio
+
+`--audio` extracts audio as mp3 by default. Choose another codec, a quality level, or a destination folder for one run:
+
+```bash
+yt-agent download dQw4w9WgXcQ --audio
+yt-agent download dQw4w9WgXcQ --audio --audio-codec m4a --audio-quality 0
+yt-agent download dQw4w9WgXcQ --audio --audio-codec flac --output-dir ~/Music/YouTube
 ```
 
 ### Search and download

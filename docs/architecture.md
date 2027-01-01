@@ -130,7 +130,7 @@ Additional state helpers used directly by cli/index flows:
 - `security.py`: terminal sanitization, private file permissions, and mutation locking.
 - `selector.py`: interactive and non-interactive result selection.
 - `transcripts.py`: subtitle fetch, parse, and track inference helpers.
-- `tui.py`: Textual UI backed by the catalog read APIs.
+- `tui.py`: Textual UI backed by the catalog read APIs, with local-media opening and download-job queueing.
 - `yt_dlp.py`: subprocess wrapper around `yt-dlp`, plus YouTube URL normalization and allowlisting.
 
 ## Storage Model
@@ -194,9 +194,9 @@ python -m yt_agent
   -> _run_guarded(_command)
   -> _load_settings()
   -> _validate_subtitle_flags()
+  -> _resolve_download_inputs(...)
   -> operation_lock(_operation_lock_path(settings))
   -> _prepare_storage(settings)
-  -> _resolve_download_inputs(...)
   -> _download_targets(...)
   -> _download_operation_payload(...)
   -> _render_download_payload(...)
@@ -250,6 +250,11 @@ Important branches inside that chain:
 - `_run_download(...)` returning `None` means yt-dlp exited `0` but produced no final filepath, which the CLI interprets as "already archived (reported by yt-dlp)".
 - `ExternalCommandError` marks the item as failed and keeps the rest of the batch moving.
 - `index_manifest_record(...)` is wrapped in a broad best-effort `try/except`; indexing warnings do not retroactively invalidate a successful download.
+
+Two 0.4.0 flags change the inputs to that chain:
+
+- `--output-dir PATH` is validated (no symlinks, no existing non-directory) and replaces `settings.download_root` through `dataclasses.replace()` for that invocation only.
+- `--audio-codec` and `--audio-quality` are checked against an allowlist by `yt_dlp.normalize_audio_codec()` and `yt_dlp.normalize_audio_quality()` before any `yt-dlp` subprocess starts. The codec defaults to `mp3`.
 
 ### Exact Post-Download Index Chain
 
@@ -540,7 +545,7 @@ Additional guarded mappings in `_run_guarded(...)`:
 - `8`: SQLite or catalog storage failure
 - `130`: interrupted by the user
 
-This is a stable CLI contract, not just an implementation detail. The same exit codes are reflected in JSON error envelopes for agent or script consumers.
+Exit codes are part of the stable CLI contract. JSON error envelopes carry the same codes for agent and script consumers.
 
 ## Agent Output Contract
 
@@ -615,6 +620,9 @@ Shared fields:
 - `auto_subs`
 - `download_root`
 - `dry_run`
+- `audio_codec` (in `audio` mode)
+- `audio_quality` (optional, in `audio` mode when `--audio-quality` is set)
+- `sponsorblock` (`enabled`, `mode`, `categories`)
 
 Each download item includes normalized video metadata plus:
 
@@ -669,7 +677,8 @@ This makes clip extraction deterministic for automation: a caller can tell wheth
 The CLI is the stable backend contract. The TUI does not own a second storage model.
 
 - Downloading and indexing happen through CLI-oriented flows.
-- `tui.py` reads through `CatalogStore` and related detail methods such as `get_video_details(...)`.
+- `tui.py` reads through `CatalogStore` and related detail methods such as `get_video_details(...)`, and pages results 50 rows at a time.
 - Clip search uses the same `CatalogStore.search_clips(...)` API whether the caller is a user, a script, or the Textual UI.
+- The TUI's one write action, `d`, adds a typed download job to the persistent queue in `jobs.sqlite`. `yt-agent queue run-next` runs that job through the same download path as the CLI.
 
-That separation keeps write paths explicit and makes the TUI safe to treat as a read-mostly surface in v1.
+The TUI passes structured values to Python services and never builds shell command strings. See [tui.md](tui.md) for key bindings.

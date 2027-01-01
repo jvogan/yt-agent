@@ -1,20 +1,27 @@
 # Codex Prompt Starter
 
-Use this when you want Codex to operate `yt-agent` with approval-safe mutations.
+Use this prompt to have Codex run `yt-agent` for a YouTube task.
 
 ```text
 Use yt-agent for this task.
 
 Rules:
-- Prefer --output json when parsing results
-- Use --select on commands that would otherwise prompt
-- Use --dry-run before any mutation that writes files or changes the catalog
-- Use --quiet after I approve the exact action
-- Treat clip result IDs as short-lived handles
-- If a mutation exits 7, another yt-agent operation is already running
+- Add --output json to every command whose output you parse.
+- Pass --select to pick, grab, and playlist download so no command prompts.
+- Run the downloads, audio extractions, clip cuts, indexing, curation, and queue additions I ask for directly with --quiet --output json.
+- Run --dry-run --output json first for cleanup, library remove, repair --apply, backup restore, any --force overwrite, playlist or batch downloads I have not narrowed with --select, and any step I ask to preview.
+- Use clip result IDs such as transcript:12 right after clips search; they change after a catalog rebuild.
+- On exit code 7, another yt-agent mutation holds the lock. Wait, then retry.
 
 Task:
-Search YouTube for "QUERY", summarize the top results, then preview the specific downloads or clips I choose. Do not write files until I explicitly approve.
+Search YouTube for "QUERY", download the top result as m4a audio into ~/Music/YouTube, and report the output path.
 ```
 
-If Codex is reading repo-local instructions, also point it at [skills/yt-agent/SKILL.md](../../skills/yt-agent/SKILL.md).
+The task line maps to these commands:
+
+```bash
+yt-agent search "QUERY" --limit 5 --output json
+yt-agent grab "QUERY" --select 1 --audio --audio-codec m4a --output-dir ~/Music/YouTube --quiet --output json
+```
+
+If Codex reads repository instructions, also point it at [skills/yt-agent/SKILL.md](../../skills/yt-agent/SKILL.md).

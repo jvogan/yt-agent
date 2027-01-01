@@ -1,6 +1,6 @@
 # Third-Party Software
 
-`yt-agent` is a wrapper/orchestration layer around existing tools and libraries. This repository does not bundle `yt-dlp` or `ffmpeg` binaries.
+`yt-agent` orchestrates existing tools and libraries. This repository and the published package do not bundle `yt-dlp` or `ffmpeg` binaries; users install them separately.
 
 ## Runtime Tools
 
@@ -30,5 +30,5 @@
 
 ## Notes
 
-- Users remain responsible for complying with the licenses and terms of the software they install and the media they process.
-- If `yt-agent` ever ships bundled binaries in the future, licensing and redistribution requirements will need a separate review.
+- Each tool and library keeps its upstream license, listed in the preceding sections.
+- Bundling `yt-dlp`, `ffmpeg`, or other binaries in a release requires a redistribution license review before that release ships.

@@ -12,7 +12,7 @@ from pathlib import Path
 from yt_agent.catalog import CatalogStore
 from yt_agent.config import Settings
 from yt_agent.errors import DependencyError, ExternalCommandError, InvalidInputError
-from yt_agent.library import build_clip_output_path
+from yt_agent.library import build_clip_output_path, escape_yt_dlp_template
 from yt_agent.models import ClipSearchHit, VideoInfo
 from yt_agent.security import ensure_private_directory, protect_private_tree
 from yt_agent.yt_dlp import command_path, normalize_target, optional_tool_path
@@ -260,7 +260,10 @@ def _extract_resolved_clip(
     if plan.output_template is None:
         raise RuntimeError("Remote clip extraction requires an output template.")
     temp_stem = f".{output_path.stem}.{uuid.uuid4().hex}"
-    temp_template = output_path.parent / f"{temp_stem}.%(ext)s"
+    temp_template = (
+        Path(escape_yt_dlp_template(str(output_path.parent)))
+        / f"{escape_yt_dlp_template(temp_stem)}.%(ext)s"
+    )
     args = [
         command_path(),
         "--quiet",

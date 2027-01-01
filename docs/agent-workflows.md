@@ -1,15 +1,15 @@
 # Agent Workflows
 
-`yt-agent` is a human-friendly CLI first, but it is designed to work cleanly with coding agents and shell-driven automation.
+`yt-agent` serves people at a terminal and coding agents through the same commands. Agents get JSON output, non-interactive selection, dry-run previews, and stable exit codes.
 
-Use this doc when you are writing repo instructions, agent prompts, or shell-driven workflows that need a clear contract.
+Use this page when you write repository instructions, agent prompts, or shell automation for `yt-agent`.
 
 ## Agent contract
 
-- Prefer `--output json` whenever output will be parsed.
+- Add `--output json` to every command whose output you parse.
 - Use `--select` on commands that would otherwise prompt.
-- Use `--dry-run` before any approval-gated mutation.
-- Use `--quiet` on approved mutations to reduce chatter.
+- Run explicitly requested downloads, audio extractions, clip cuts, indexing, curation, and queue additions directly with `--quiet`.
+- Preview with `--dry-run --output json` before `cleanup`, `library remove`, `repair --apply`, `backup restore`, any `--force` overwrite, and playlist or batch downloads not narrowed with `--select`. Also preview when the operator asks for one.
 - Treat clip result IDs such as `transcript:12` as short-lived handles.
 - Mutating commands are serialized through a local operation lock. Exit code `7` means another mutation is already running.
 - `index refresh` and `index add` are local-first by default. Add `--fetch-subs` when transcript coverage matters.
@@ -17,33 +17,33 @@ Use this doc when you are writing repo instructions, agent prompts, or shell-dri
 ## Install and verify
 
 ```bash
-# 1. Install yt-dlp (required)
-brew install yt-dlp              # macOS
-# python3 -m pip install -U yt-dlp  # Linux
+# 1. Install yt-dlp (required) and ffmpeg
+brew install yt-dlp ffmpeg       # macOS
+# python3 -m pip install -U yt-dlp && sudo apt-get install -y ffmpeg  # Linux
 
 # 2. Install yt-agent
-uv tool install git+https://github.com/jvogan/yt-agent
+uv tool install yt-agent
+# or: uv tool install git+https://github.com/jvogan/yt-agent
 
 # 3. Verify
-yt-agent doctor --output json
+yt-agent doctor --deep --output json
 ```
 
-`ffmpeg` is required for local clip extraction. `fzf` is optional.
+`ffmpeg` is required for audio extraction and local clip extraction. `fzf` is optional. To give an agent the full command contract, install [skills/yt-agent/SKILL.md](../skills/yt-agent/SKILL.md) as a skill.
 
-## Four core workflows
+## Core workflows
 
-### 1. Approval-safe search and download
+### 1. Search and download
 
-Use this when the operator wants results first and writes only after explicit approval.
+Use this when the operator asks for a video or audio track by topic.
 
 ```bash
 yt-agent search "lofi hip hop" --limit 8 --output json
-yt-agent grab "lofi hip hop" --select 2,4 --dry-run --output json
-# wait for approval
 yt-agent grab "lofi hip hop" --select 2,4 --quiet --output json
+yt-agent grab "lofi hip hop" --select 1 --audio --audio-codec opus --quiet --output json
 ```
 
-Recipe: [examples/agents/approval-safe-download.md](../examples/agents/approval-safe-download.md)
+For teams that require a confirmation step before every download, use the opt-in recipe in [examples/agents/approval-safe-download.md](../examples/agents/approval-safe-download.md).
 
 ### 2. Playlist curator
 
@@ -51,10 +51,10 @@ Use this when the operator wants to inspect a playlist and pick a subset.
 
 ```bash
 yt-agent info "PLAYLIST_URL" --entries --output json
-yt-agent download "PLAYLIST_URL" --select 1,3,5 --dry-run --output json
-# wait for approval
 yt-agent download "PLAYLIST_URL" --select 1,3,5 --quiet --output json
 ```
+
+To download a whole playlist without `--select`, run the command with `--dry-run --output json` first and check the target count.
 
 Recipe: [examples/agents/playlist-curator.md](../examples/agents/playlist-curator.md)
 
@@ -66,7 +66,7 @@ Use this when the operator wants exact transcript or chapter moments turned into
 yt-agent index refresh --fetch-subs --output json
 yt-agent clips search "keyboard shortcut" --source transcript --output json
 yt-agent clips show transcript:12 --output json
-yt-agent clips grab transcript:12 --padding-before 2 --padding-after 3 --dry-run --output json
+yt-agent clips grab transcript:12 --padding-before 2 --padding-after 3 --quiet --output json
 ```
 
 If transcript hits are sparse, rerun the index step with `--fetch-subs`, then search again:
@@ -78,14 +78,14 @@ yt-agent index refresh --fetch-subs --output json
 If you already know the exact span, use explicit coordinates:
 
 ```bash
-yt-agent clips grab --video-id VIDEO_ID --start-seconds 12.5 --end-seconds 18.0 --dry-run --output json
+yt-agent clips grab --video-id VIDEO_ID --start-seconds 12.5 --end-seconds 18.0 --quiet --output json
 ```
 
 Recipe: [examples/agents/clip-hunter.md](../examples/agents/clip-hunter.md)
 
 ### 4. Library curator
 
-Use this when the operator wants to audit or prune the local catalog without touching media files.
+Use this when the operator wants to audit or prune the local catalog. `library remove` deletes catalog rows and leaves media files on disk, so preview it first.
 
 ```bash
 yt-agent library stats --output json
@@ -93,6 +93,7 @@ yt-agent library channels --output json
 yt-agent library playlists --output json
 yt-agent library search "ambient mix" --output json
 yt-agent library remove abc123def45 --dry-run --output json
+yt-agent library remove abc123def45 --output json
 ```
 
 Recipe: [examples/agents/library-curator.md](../examples/agents/library-curator.md)
@@ -103,12 +104,11 @@ Use these commands when you need to back up the catalog, migrate it to another m
 
 **Export and import**
 
-`export` writes the catalog as a portable JSON array. `import` merges a previously exported file back into a catalog. Both support `--output json` for machine-readable feedback.
+`export` writes the catalog as a portable JSON array, or CSV with `--format csv`. `import` merges a previously exported JSON file into a catalog. Preview an import with `--dry-run` to see the `imported` and `skipped` counts.
 
 ```bash
-yt-agent export ~/backups/catalog-$(date +%Y%m%d).json --output json
+yt-agent export --dest ~/backups/catalog-$(date +%Y%m%d).json --output json
 yt-agent import ~/backups/catalog-20260314.json --dry-run --output json
-# wait for approval
 yt-agent import ~/backups/catalog-20260314.json --output json
 ```
 
@@ -125,19 +125,18 @@ yt-agent history --limit 20 --output json
 yt-agent history --channel "Channel Name" --output json
 ```
 
-History rows include `video_id`, `title`, `channel`, `upload_date`, `download_timestamp`, and `output_path`.
+History rows include `video_id`, `title`, `channel`, and `downloaded_at`.
 
 **Cleanup**
 
-`cleanup` removes orphaned subtitle cache directories, empty channel directories, and leftover `.part` files. Always preview first.
+`cleanup` removes orphaned subtitle cache directories, empty channel directories, and leftover `.part` files. Preview it first.
 
 ```bash
 yt-agent cleanup --dry-run --output json
-# wait for approval
 yt-agent cleanup --quiet --output json
 ```
 
-Cleanup JSON envelope includes a `removed` list with `path` and `reason` for each item that would be or was removed.
+Cleanup JSON envelopes include `removed_cache_dirs`, `removed_empty_dirs`, and `removed_part_files` path lists along with matching counts in `summary`.
 
 ## Output notes
 
@@ -171,7 +170,7 @@ Status values:
 
 Command-specific payload sections:
 
-- `download` / `grab`: requested inputs, resolved targets, downloaded, skipped, failed, mode, subtitle flags, download root
+- `download` / `grab`: requested inputs, resolved targets, downloaded, skipped, failed, mode, audio codec and quality (when in audio mode), subtitle flags, SponsorBlock settings, download root
 - `index refresh` / `index add`: requested inputs, summary counts, subtitle flags, whether network subtitle fetching was attempted
 - `clips grab`: locator, start/end offsets, padding, mode, output path, source, remote-fallback indicator
 - `library remove`: requested ids, removed ids, not-found ids
@@ -215,19 +214,17 @@ Drop this into a repo instruction file such as `CLAUDE.md` or `.codex/instructio
 If you need to search, download, index, or clip YouTube media, use yt-agent.
 
 Rules:
-- Prefer --output json when parsing results
+- Add --output json to every command whose output you parse
 - Use --select on commands that would otherwise prompt
-- Use --dry-run before approval-gated mutations
-- Use --quiet after approval
+- Run requested downloads, audio extractions, clips, and indexing directly with --quiet
+- Preview with --dry-run before cleanup, library remove, repair --apply, backup restore, --force overwrites, and unselected playlist or batch downloads
 - Treat clip result IDs as short-lived handles
-- If a command exits 7, another yt-agent mutation is already running
+- If a command exits 7, another yt-agent mutation is running; wait, then retry
 
 Typical flow:
-1. yt-agent doctor --output json
+1. yt-agent doctor --deep --output json
 2. yt-agent search "query" --output json
-3. yt-agent grab "query" --select 1 --dry-run --output json
-4. Wait for approval
-5. yt-agent grab "query" --select 1 --quiet --output json
+3. yt-agent grab "query" --select 1 --quiet --output json
 ```
 
 ## Tool-specific prompt starters
@@ -236,7 +233,8 @@ Typical flow:
 - Claude Code: [examples/agents/claude-code.md](../examples/agents/claude-code.md)
 - Gemini CLI: [examples/agents/gemini-cli.md](../examples/agents/gemini-cli.md)
 - opencode: [examples/agents/opencode.md](../examples/agents/opencode.md)
-- antigraviti: [examples/agents/antigraviti.md](../examples/agents/antigraviti.md)
+- Antigravity: [examples/agents/antigravity.md](../examples/agents/antigravity.md)
+- Opt-in confirmation-first flow: [examples/agents/approval-safe-download.md](../examples/agents/approval-safe-download.md)
 
 ## Troubleshooting
 

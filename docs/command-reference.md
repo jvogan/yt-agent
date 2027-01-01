@@ -1,6 +1,6 @@
 # Command Reference
 
-This is the compact command map for `yt-agent`. Use it when you already understand the workflows and just need the surface area.
+This page lists every `yt-agent` 0.4.0 command with its common flags. For step-by-step workflows, read [workflow.md](workflow.md) and [recipes.md](recipes.md).
 
 ## Core commands
 
@@ -9,12 +9,40 @@ This is the compact command map for `yt-agent`. Use it when you already understa
 | `doctor` | Check dependencies and data paths | `--deep`, `--output json` |
 | `search QUERY` | Search YouTube | `--limit`, `--output json` |
 | `pick QUERY` | Search and select without downloading | `--select`, `--fzf`, `--output json` |
-| `grab QUERY` | Search, select, and download | `--select`, `--audio`, `--sponsorblock`, `--events-jsonl`, `--dry-run`, `--quiet`, `--output json` |
+| `grab QUERY` | Search, select, and download | `--select`, `--audio`, `--audio-codec`, `--audio-quality`, `--output-dir`, `--fetch-subs`, `--auto-subs`, `--sponsorblock`, `--sponsorblock-remove`, `--events-jsonl`, `--dry-run`, `--quiet`, `--output json` |
 | `info TARGET` | Show normalized metadata for a video or playlist | `--entries`, `--output json` |
 | `formats TARGET` | Inspect normalized formats and reviewed presets | `--output json` |
 | `open REFERENCE` / `play REFERENCE` | Launch local media, catalog/clip references, or YouTube URLs | `--dry-run`, `--output json` |
 | `live record TARGET` | Record, manifest, and index a live stream | `--live-from-start`, `--from-now`, `--wait-seconds`, `--dry-run`, `--output json` |
-| `download TARGET...` | Download videos or playlists | `--select-playlist`, `--select`, `--audio`, `--from-file`, `--fetch-subs`, `--sponsorblock`, `--sponsorblock-remove`, `--events-jsonl`, `--dry-run`, `--quiet`, `--output json` |
+| `download TARGET...` | Download videos or playlists | `--select-playlist`, `--select`, `--from-file`, `--audio`, `--audio-codec`, `--audio-quality`, `--output-dir`, `--fetch-subs`, `--auto-subs`, `--sponsorblock`, `--sponsorblock-remove`, `--events-jsonl`, `--dry-run`, `--quiet`, `--output json` |
+
+## Download and audio flags
+
+`download` and `grab` share these flags. `--from-file` and `--select-playlist` are `download` only.
+
+| Flag | Effect |
+|---|---|
+| `--select 1,3` | Choose search results or playlist entries by 1-based index without a prompt |
+| `--select-playlist` | Choose playlist entries interactively |
+| `--from-file FILE` | Read one URL or video ID per line; blank lines and `#` comments are skipped |
+| `--audio` | Download audio only |
+| `--audio-codec TEXT` | Audio codec in `--audio` mode: `mp3` (default), `m4a`, `opus`, `flac`, `wav`, or `best` |
+| `--audio-quality TEXT` | Audio quality in `--audio` mode: VBR `0` (best) to `10`, or a bitrate such as `320K` or `192K` |
+| `--output-dir PATH` | Use `PATH` as the download root for this invocation instead of the configured `download_root` |
+| `--fetch-subs` | Save subtitle sidecars next to the media |
+| `--auto-subs` | Include auto-generated subtitles; requires `--fetch-subs` |
+| `--sponsorblock` | Mark SponsorBlock segments as chapters and keep the media intact |
+| `--sponsorblock-remove` | Cut SponsorBlock segments out of the media |
+| `--events-jsonl PATH` | Append lifecycle events to a private JSONL file |
+| `--dry-run` | Resolve targets and report the plan without writing files |
+| `--quiet` | Suppress progress output |
+
+`--audio-codec` and `--audio-quality` without `--audio` exit with code `4` (invalid input). `--output-dir` also exits with code `4` when `PATH` is a symlink or an existing non-directory file.
+
+```bash
+yt-agent download VIDEO_ID --audio --audio-codec flac --output-dir ~/Music/YouTube
+yt-agent grab "QUERY" --select 1 --audio --audio-quality 192K --quiet --output json
+```
 
 ## Index and clip commands
 
@@ -30,7 +58,7 @@ This is the compact command map for `yt-agent`. Use it when you already understa
 | `transcripts export VIDEO_ID` | Export an indexed track as text, Markdown, JSON, VTT, or SRT | `--format`, `--lang`, `--dest` |
 | `transcripts generate VIDEO_ID` | Generate and index a local whisper transcript | `--model`, `--lang`, `--dry-run`, `--output json` |
 | `comments index VIDEO_ID` | Fetch a bounded local comment set | `--limit`, `--dry-run`, `--output json` |
-| `comments search QUERY` | Search locally indexed comments | `--video-id`, `--limit`, `--output json` |
+| `comments search QUERY` | Search locally indexed comments | `--limit`, `--output json` |
 | `preview contact-sheet VIDEO_ID` | Create a sampled contact sheet and optional GIF | `--frames`, `--gif`, `--dry-run`, `--output json` |
 
 ## Library commands
@@ -103,8 +131,9 @@ separately when you need a complete operational clone.
 - Catalog/library JSON rows use `output_path` for the local media path.
 - `library channels --output json` returns row objects with a single `channel` key.
 - Use `--select` in JSON mode for commands that would otherwise prompt.
-- Use `--dry-run` before approval-gated mutations.
-- Use `--quiet` on approved mutations.
+- Run explicitly requested downloads, clips, indexing, curation, and queue additions directly with `--quiet`.
+- Preview with `--dry-run` before `cleanup`, `library remove`, `repair --apply`, `backup restore`, any `--force` overwrite, and playlist or batch downloads not narrowed with `--select`.
+- For teams that require a confirmation step before every write, see [approval-safe-download.md](../examples/agents/approval-safe-download.md).
 - Clip result IDs such as `transcript:12` are short-lived handles, not durable identifiers.
 
 ## Exit codes

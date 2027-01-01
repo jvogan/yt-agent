@@ -15,9 +15,9 @@ This matrix describes what `yt-agent` is intended to support today, not every co
 | Tool | Status | Why it matters |
 |---|---|---|
 | `yt-dlp` | Required | Search, metadata, downloads, section downloads |
-| `ffmpeg` | Required for clips | Local clip extraction and some media post-processing |
+| `ffmpeg` | Required for media work | Audio extraction, local clip extraction, smart clips, previews, and local transcripts |
 | `fzf` | Optional | Multi-select convenience in interactive terminals |
-| `mpv` | Optional | Reserved for future preview support |
+| `mpv` | Optional | Preferred player for `play` and `open`; receives clip timestamps directly. Without it, `yt-agent` uses the system opener |
 
 ## Workflow surface
 
@@ -25,10 +25,10 @@ This matrix describes what `yt-agent` is intended to support today, not every co
 |---|---|---|
 | Human CLI | First-class | Table output and prompts are the default experience |
 | JSON output | First-class | Use `--output json` for automation and scripts |
-| Dry-run mutations | First-class | `download`, `grab`, `index`, `clips grab`, and `library remove` support `--dry-run` |
-| Quiet mutations | First-class | Use `--quiet` after approval to reduce chatter |
+| Dry-run mutations | First-class | Mutating commands, including `download`, `grab`, `index`, `clips grab`, `library remove`, `cleanup`, `curate`, `queue`, `sync run`, and `backup restore`, support `--dry-run` |
+| Quiet mutations | First-class | Use `--quiet` to suppress progress output |
 | Operation lock | First-class | Mutating commands serialize through a local lock; busy state exits with code `7` |
-| Textual TUI | Read-mostly | Best for browsing, not for end-to-end download or clip automation |
+| Textual TUI | First-class for browsing | Paged catalog browsing, search, local playback, and download queueing; clip extraction and maintenance stay in the CLI. See [tui.md](tui.md) |
 
 ## Windows gaps
 

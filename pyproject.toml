@@ -1,6 +1,6 @@
 [project]
 name = "yt-agent"
-version = "0.3.0"
+version = "0.4.0"
 description = "Terminal-first YouTube search, download, catalog, and clip tooling built on yt-dlp."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -67,6 +67,7 @@ exclude = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"
 markers = [
   "slow: tests that take longer than five seconds to finish",
   "integration: tests that require a real yt-dlp binary",

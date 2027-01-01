@@ -16,6 +16,7 @@ __all__ = [
     "normalized_upload_date",
     "sanitize_file_id",
     "sanitize_extension",
+    "escape_yt_dlp_template",
     "build_output_template",
     "build_clip_output_path",
     "info_json_path_for_media",
@@ -69,15 +70,21 @@ def sanitize_extension(value: str | None, fallback: str = "mp4") -> str:
     return cleaned[:12] or fallback
 
 
+def escape_yt_dlp_template(value: str) -> str:
+    """Escape literal percent signs so yt-dlp treats them as plain text."""
+
+    return value.replace("%", "%%")
+
+
 def build_output_template(download_root: Path, info: VideoInfo) -> Path:
     """Build the yt-dlp output template for a single video."""
 
-    channel = sanitize_component(info.channel, "Unknown Channel")
-    title = sanitize_component(info.title, "Untitled")
-    upload_date = normalized_upload_date(info.upload_date)
-    file_id = sanitize_file_id(info.video_id)
+    channel = escape_yt_dlp_template(sanitize_component(info.channel, "Unknown Channel"))
+    title = escape_yt_dlp_template(sanitize_component(info.title, "Untitled"))
+    upload_date = escape_yt_dlp_template(normalized_upload_date(info.upload_date))
+    file_id = escape_yt_dlp_template(sanitize_file_id(info.video_id))
     filename = f"{upload_date} - {title} [{file_id}].%(ext)s"
-    return download_root / channel / filename
+    return Path(escape_yt_dlp_template(str(download_root))) / channel / filename
 
 
 def build_clip_output_path(

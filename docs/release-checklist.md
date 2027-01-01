@@ -1,12 +1,11 @@
 # Release Checklist
 
-Use this checklist before the first public release and before each tagged release after that.
+Use this checklist before each tagged release.
 
-## Public-readiness gate
+## Public hygiene gate
 
-- Confirm the repo stays private until the `P0` public-readiness work is complete.
-- Confirm `config/config.sample.toml` is the only canonical sample config in the repo.
-- Confirm the repo contains no cookies, exported browser sessions, local media, subtitle caches, or personal state files.
+- Confirm `config/config.sample.toml` is the only canonical sample config in the repository.
+- Confirm the repository contains no cookies, exported browser sessions, local media, subtitle caches, or personal state files.
 - Run `gitleaks git . --no-banner --redact` to scan for secrets and personal data.
 - Confirm screenshots and brand assets are intentional public artifacts.
 
@@ -26,14 +25,15 @@ Use this checklist before the first public release and before each tagged releas
 - Install guidance covers `uv`, `pipx`, `yt-dlp`, `ffmpeg`, and `fzf`.
 - Confirm `youtube-cli` is no longer installed (entry point was removed in 0.3.x).
 - Platform support is explicit: macOS and Linux first-class, Windows experimental.
-- The public-use note is explicit about non-affiliation, rights, platform terms, and local law.
+- The README public notice states non-affiliation with YouTube and Google, and the repository contains no private data.
 
 ## GitHub release prep
 
 - Draft release notes from `CHANGELOG.md`.
-- Review merged `codex/*` branches and delete stale remote branches after confirming they are no longer needed.
-- Verify repo description, topics, and social preview image are public-ready.
-- If the repo is being made public, enable branch protection on `main` with passing CI required.
+- Clean `dist/` before building and verify `twine check dist/*` against only the current release artifacts.
+- Delete stale merged remote branches after confirming they are no longer needed.
+- Verify repository description, topics, and social preview image are up to date.
+- Confirm branch protection on `main` requires passing CI.
 
 ## Post-tag follow-up
 

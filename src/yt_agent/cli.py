@@ -46,6 +46,7 @@ from yt_agent.security import (
     atomic_write_artifact_text,
     atomic_write_text,
     operation_lock,
+    sanitize_multiline_terminal_text,
     sanitize_terminal_text,
 )
 from yt_agent.selector import parse_selection, select_results
@@ -553,6 +554,14 @@ def _read_targets_from_file(path: Path) -> list[str]:
     return cast(list[str], _read_targets_from_file_impl(path))
 
 
+def _parse_output_dir_option(value: str | None) -> Path | None:
+    if value is None:
+        return None
+    if not value.strip() or "\x00" in value:
+        raise InvalidInputError("--output-dir must be a valid non-empty directory path.")
+    return Path(value)
+
+
 def _download_targets(
     targets: list[DownloadTarget],
     settings: Settings,
@@ -562,7 +571,25 @@ def _download_targets(
     auto_subs: bool = False,
     quiet: bool = False,
     show_failure_details: bool = True,
+    sponsorblock: bool = False,
+    sponsorblock_remove: bool = False,
+    audio_codec: str | None = None,
+    audio_quality: str | None = None,
+    events_jsonl: Path | None = None,
+    preserve_output_dir_permissions: bool = False,
 ) -> list[DownloadOperationItem]:
+    extra_kwargs: dict[str, Any] = {}
+    if sponsorblock or sponsorblock_remove:
+        extra_kwargs["sponsorblock"] = sponsorblock
+        extra_kwargs["sponsorblock_remove"] = sponsorblock_remove
+    if audio_codec is not None:
+        extra_kwargs["audio_codec"] = audio_codec
+    if audio_quality is not None:
+        extra_kwargs["audio_quality"] = audio_quality
+    if events_jsonl is not None:
+        extra_kwargs["events_jsonl"] = events_jsonl
+    if preserve_output_dir_permissions:
+        extra_kwargs["preserve_output_dir_permissions"] = True
     return cast(
         list[DownloadOperationItem],
         _download_targets_impl(
@@ -575,6 +602,7 @@ def _download_targets(
             show_failure_details=show_failure_details,
             append_manifest_record_fn=append_manifest_record,
             index_manifest_record_fn=index_manifest_record,
+            **extra_kwargs,
         ),
     )
 
@@ -794,8 +822,11 @@ def export(
             writer.writerows(_csv_safe_row(row) for row in rows)
             content = buf.getvalue()
         if dest is None:
-            sys.stdout.write(content)
-            if not content.endswith("\n"):
+            rendered = (
+                sanitize_multiline_terminal_text(content) if resolved_format == "csv" else content
+            )
+            sys.stdout.write(rendered)
+            if not rendered.endswith("\n"):
                 sys.stdout.write("\n")
             sys.stdout.flush()
             return
@@ -1680,6 +1711,22 @@ def download(
         help="Choose playlist entry indexes without prompting, e.g. 1,3.",
     ),
     audio: bool = typer.Option(False, "--audio", help="Download audio only instead of video."),
+    audio_codec: str | None = typer.Option(
+        None,
+        "--audio-codec",
+        help="Audio format for --audio mode: mp3, m4a, opus, flac, wav, or best.",
+    ),
+    audio_quality: str | None = typer.Option(
+        None,
+        "--audio-quality",
+        help="Audio quality for --audio mode (VBR 0-10 or bitrate like 192K, 320K).",
+    ),
+    output_dir: str | None = typer.Option(
+        None,
+        "--output-dir",
+        metavar="PATH",
+        help="Override the configured download directory for this command.",
+    ),
     fetch_subs: bool = typer.Option(False, "--fetch-subs", help="Fetch subtitles during download."),
     auto_subs: bool = typer.Option(
         False,
@@ -1706,6 +1753,14 @@ def download(
     """Download videos into the organized local library."""
 
     def _command() -> None:
+        extra_kwargs: dict[str, Any] = {}
+        parsed_output_dir = _parse_output_dir_option(output_dir)
+        if parsed_output_dir is not None:
+            extra_kwargs["output_dir"] = parsed_output_dir
+        if audio_codec is not None:
+            extra_kwargs["audio_codec"] = audio_codec
+        if audio_quality is not None:
+            extra_kwargs["audio_quality"] = audio_quality
         payload = _download_command_impl(
             targets=list(targets or []),
             from_file=from_file,
@@ -1731,6 +1786,7 @@ def download(
             download_targets_fn=_download_targets,
             build_download_payload=_download_operation_payload,
             render_download_payload=_render_download_payload,
+            **extra_kwargs,
         )
         if not dry_run and int(payload["summary"]["failed"]) > 0:
             raise typer.Exit(code=int(ExitCode.EXTERNAL))
@@ -1747,6 +1803,22 @@ def grab(
         None, "--select", help="Choose result indexes without prompting, e.g. 1,3."
     ),
     audio: bool = typer.Option(False, "--audio", help="Download audio only instead of video."),
+    audio_codec: str | None = typer.Option(
+        None,
+        "--audio-codec",
+        help="Audio format for --audio mode: mp3, m4a, opus, flac, wav, or best.",
+    ),
+    audio_quality: str | None = typer.Option(
+        None,
+        "--audio-quality",
+        help="Audio quality for --audio mode (VBR 0-10 or bitrate like 192K, 320K).",
+    ),
+    output_dir: str | None = typer.Option(
+        None,
+        "--output-dir",
+        metavar="PATH",
+        help="Override the configured download directory for this command.",
+    ),
     fetch_subs: bool = typer.Option(False, "--fetch-subs", help="Fetch subtitles during download."),
     auto_subs: bool = typer.Option(
         False,
@@ -1772,6 +1844,14 @@ def grab(
     """Search, select, and download in one flow."""
 
     def _command() -> None:
+        extra_kwargs: dict[str, Any] = {}
+        parsed_output_dir = _parse_output_dir_option(output_dir)
+        if parsed_output_dir is not None:
+            extra_kwargs["output_dir"] = parsed_output_dir
+        if audio_codec is not None:
+            extra_kwargs["audio_codec"] = audio_codec
+        if audio_quality is not None:
+            extra_kwargs["audio_quality"] = audio_quality
         payload = _grab_command_impl(
             query=query,
             limit=limit,
@@ -1795,6 +1875,7 @@ def grab(
             download_targets_fn=_download_targets,
             build_download_payload=_download_operation_payload,
             render_download_payload=_render_download_payload,
+            **extra_kwargs,
         )
         if payload is None:
             return
@@ -2189,6 +2270,9 @@ def _execute_queue_job(job: QueueJob, settings: Settings) -> None:
             audio=bool(options.get("audio", False)),
             fetch_subs=bool(options.get("fetch_subs", False)),
             auto_subs=bool(options.get("auto_subs", False)),
+            sponsorblock=False,
+            sponsorblock_remove=False,
+            events_jsonl=None,
             dry_run=False,
             quiet=True,
             use_fzf=False,
@@ -2210,6 +2294,19 @@ def _execute_queue_job(job: QueueJob, settings: Settings) -> None:
 
     with operation_lock(_operation_lock_path(settings)):
         _prepare_storage(settings)
+        if (
+            job.operation == "sync"
+            and SourceStore(source_store_path(settings)).get(job.target) is not None
+        ):
+            report = run_sync(
+                settings,
+                names=[job.target],
+                index=True,
+                download=bool(options.get("download", False)),
+            )
+            if int(report.as_dict()["summary"].get("failed", 0)) > 0:
+                raise ExternalCommandError("Queued sync failed.")
+            return
         index_target(
             settings,
             job.target,
@@ -2546,7 +2643,7 @@ def transcripts_export_command(
             group_chapters=chapters,
         )
         if dest is None:
-            sys.stdout.write(content)
+            sys.stdout.write(sanitize_multiline_terminal_text(content))
             sys.stdout.flush()
             return
         try:

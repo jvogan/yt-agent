@@ -126,6 +126,7 @@ def test_execute_local_transcription_writes_provenance_and_appends_track(
     )
     shared = tmp_path / "shared"
     shared.mkdir(mode=0o755)
+    shared.chmod(0o755)
     sibling = shared / "sibling.txt"
     sibling.write_text("keep\n", encoding="utf-8")
     sibling.chmod(0o644)
@@ -178,6 +179,7 @@ def test_transcripts_export_and_generate_dry_run_cli(
     model.write_bytes(b"model")
     shared = tmp_path / "shared"
     shared.mkdir(mode=0o755)
+    shared.chmod(0o755)
     sibling = shared / "sibling.txt"
     sibling.write_text("keep\n", encoding="utf-8")
     sibling.chmod(0o644)

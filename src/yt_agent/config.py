@@ -185,13 +185,16 @@ class Settings:
     embed_metadata: bool = True
     embed_thumbnail: bool = False
 
-    def ensure_storage_paths(self) -> None:
-        ensure_private_directory(self.download_root)
+    def ensure_state_paths(self) -> None:
         ensure_private_directory(self.archive_file.parent)
         ensure_private_directory(self.manifest_file.parent)
         ensure_private_directory(self.catalog_file.parent)
-        ensure_private_directory(self.clips_root)
         ensure_private_directory(self.config_path.parent)
+
+    def ensure_storage_paths(self) -> None:
+        self.ensure_state_paths()
+        ensure_private_directory(self.download_root)
+        ensure_private_directory(self.clips_root)
 
 
 def load_settings(

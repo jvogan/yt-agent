@@ -5,7 +5,7 @@ set -euo pipefail
 # Usage:
 #   ./examples/scripts/library-report.sh reports/library-report.md reports/library-report.json
 # The JSON sidecar is suitable for cron jobs and CI artifacts; the Markdown file
-# is easy to read in GitHub, email, or chat handoffs.
+# renders in GitHub, email, or chat handoffs.
 
 report_markdown="${1:-library-report.md}"
 report_json="${2:-${report_markdown%.md}.json}"

@@ -253,6 +253,7 @@ def test_backup_create_preserves_shared_directory_permissions(
     _seed(store, tmp_path)
     shared = tmp_path / "shared"
     shared.mkdir(mode=0o755)
+    shared.chmod(0o755)
     sibling = shared / "sibling.txt"
     sibling.write_text("keep\n", encoding="utf-8")
     sibling.chmod(0o644)

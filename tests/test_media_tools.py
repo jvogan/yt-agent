@@ -102,6 +102,7 @@ def test_plan_and_execute_contact_sheet_and_gif(
     monkeypatch.setattr("yt_agent.media_tools.optional_tool_path", lambda name: "/usr/bin/ffmpeg")
     shared = tmp_path / "shared"
     shared.mkdir(mode=0o755)
+    shared.chmod(0o755)
     sibling = shared / "sibling.txt"
     sibling.write_text("keep\n", encoding="utf-8")
     sibling.chmod(0o644)

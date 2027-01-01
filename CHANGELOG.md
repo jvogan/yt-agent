@@ -4,10 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is inspired by Keep a Changelog, and this project follows pre-1.0 semantic versioning.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-31
 
 ### Added
 
+- `--output-dir PATH` on `download` and `grab` to override the download root for one invocation.
+- `--audio-codec` on `download` and `grab` to choose the extracted audio codec in `--audio` mode:
+  `mp3` (default), `m4a`, `opus`, `flac`, `wav`, or `best`.
+- `--audio-quality` on `download` and `grab` to set yt-dlp audio quality in `--audio` mode: VBR
+  `0`-`10` or a bitrate such as `320K`.
 - Deep runtime diagnostics, normalized format inspection, live recording, and safe `open`/`play`.
 - Versioned catalog migrations plus backup/restore for core indexed content, comments, and
   user-owned curation records.
@@ -25,13 +30,50 @@ The format is inspired by Keep a Changelog, and this project follows pre-1.0 sem
 - Prevented transcript context from crossing subtitle tracks, stale subtitle-cache contamination,
   non-finite clip ranges, archive-key case mismatches, and query leakage in verbose logs.
 - Closed catalog and queue SQLite handles after context-managed operations, including on errors.
+- Made file-permission tests independent of the process `umask`.
+- Fixed queued `download` jobs crashing on missing SponsorBlock or events arguments, and added
+  direct `sync` dispatch for saved-source queue jobs.
+
+### Security
+
+- Escaped `%` in `yt-dlp` output templates and constrained default preview and generated-transcript
+  paths using sanitized video IDs.
+- Hardened artifact permission updates with `O_NOFOLLOW`, regular-file and hardlink checks, and
+  `fchmod`; preserved permissions on pre-existing `--output-dir` directories and sibling files.
+- Sanitized terminal escape sequences on stdout exports.
 
 ### Changed
 
+- Bumped the package version to `0.4.0`.
+- Raised the `doctor --deep` minimum safe `yt-dlp` version to `2026.12.12`.
 - Long downloads no longer inherit the metadata extraction timeout.
-- The TUI now includes pagination and actionable queue/download controls rather than being a
-  read-mostly catalog browser.
-- Semantic search remains future/optional; deterministic local FTS is still the default.
+- The TUI pages results 50 rows at a time, opens local media, and adds download jobs to the
+  persistent queue.
+- Catalog search stays on deterministic local FTS; semantic search is not enabled.
+
+### CI
+
+- Pinned `actions/checkout`, `actions/setup-python`, and `astral-sh/setup-uv` in the release
+  workflow to the same commit SHAs as the CI workflow.
+- Updated `Dockerfile` to `uv 0.14.0`, `yt-dlp[default] 2026.12.12`, and a non-root `ytuser`
+  runtime user.
+- Updated CI and release Actions (including `gh-action-pypi-publish v1.14.3`), `gitleaks 8.30.1`,
+  `twine 7.0.0 --strict`, locked `uv sync`, separate release build and OIDC publish jobs, and
+  switched Dependabot to `uv`.
+
+### Documentation
+
+- Rewrote `skills/yt-agent/SKILL.md` for the 0.4.0 command surface. Agents run requested
+  downloads, audio extractions, and clips directly and preview destructive or broad operations
+  with `--dry-run`. The skill no longer depends on relative links into `docs/`.
+- Renamed `examples/agents/antigraviti.md` to `examples/agents/antigravity.md` and removed
+  routine approval waits from the prompt starters. `examples/agents/approval-safe-download.md`
+  remains as an opt-in confirmation-first recipe.
+- Refreshed the command reference, workflows, recipes, concepts, architecture diagrams, support
+  matrix, and getting-started guide for the new download and audio flags, `mpv` playback, and
+  the interactive TUI.
+- Corrected `export` examples to use `--dest` and removed a nonexistent `comments search
+  --video-id` flag from the command reference.
 
 ## [0.3.0] - 2026-03-14
 

@@ -15,6 +15,7 @@ from yt_agent import __version__
 from yt_agent.catalog import CatalogStore
 from yt_agent.config import Settings
 from yt_agent.errors import DependencyError, ExternalCommandError, InvalidInputError
+from yt_agent.library import sanitize_file_id
 from yt_agent.models import ChapterEntry, SubtitleTrack, TranscriptSegment
 from yt_agent.security import atomic_write_artifact_text, protect_artifact_file
 from yt_agent.transcripts import parse_subtitle_file
@@ -250,9 +251,18 @@ def plan_local_transcription(
     ffmpeg_path = optional_tool_path("ffmpeg")
     if ffmpeg_path is None:
         raise DependencyError("ffmpeg is required to prepare audio for local transcription.")
-    resolved_output = output_path or (
-        settings.catalog_file.parent / "generated-transcripts" / f"{video_id}.{language}.local.vtt"
-    )
+    if output_path is None:
+        transcript_root = settings.catalog_file.parent / "generated-transcripts"
+        safe_id = sanitize_file_id(video_id)
+        resolved_output = transcript_root / f"{safe_id}.{language}.local.vtt"
+        try:
+            resolved_output.resolve(strict=False).relative_to(transcript_root.resolve(strict=False))
+        except ValueError as exc:
+            raise InvalidInputError(
+                "Transcript output path escapes the generated-transcripts directory."
+            ) from exc
+    else:
+        resolved_output = output_path
     if resolved_output.suffix.casefold() != ".vtt":
         raise InvalidInputError("Transcript output must use the .vtt extension.")
     if resolved_output.resolve() in {video.output_path.resolve(), model_path.resolve()}:

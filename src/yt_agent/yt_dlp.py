@@ -16,9 +16,9 @@ from urllib.parse import urlsplit
 
 from yt_agent.config import Settings
 from yt_agent.errors import DependencyError, ExternalCommandError, InvalidInputError
-from yt_agent.library import build_output_template, discover_info_json
+from yt_agent.library import build_output_template, discover_info_json, sanitize_component
 from yt_agent.models import DownloadTarget, VideoInfo
-from yt_agent.security import protect_private_tree
+from yt_agent.security import protect_artifact_file, protect_private_tree
 
 _URL_RE = re.compile(r"https?://\S+")
 _SEARCH_TARGET_RE = re.compile(r"^(ytsearch(?:date)?\d*):", re.IGNORECASE)
@@ -26,11 +26,14 @@ _SEARCH_TARGET_RE = re.compile(r"^(ytsearch(?:date)?\d*):", re.IGNORECASE)
 __all__ = [
     "YOUTUBE_ID_RE",
     "ALLOWED_YOUTUBE_HOSTS",
+    "ALLOWED_AUDIO_CODECS",
     "DownloadExecution",
     "ResolutionResult",
     "command_path",
     "optional_tool_path",
     "normalize_target",
+    "normalize_audio_codec",
+    "normalize_audio_quality",
     "search",
     "fetch_info",
     "resolve_payload",
@@ -54,11 +57,13 @@ ALLOWED_YOUTUBE_HOSTS = {
     "youtube-nocookie.com",
     "www.youtube-nocookie.com",
 }
+ALLOWED_AUDIO_CODECS = {"mp3", "m4a", "opus", "flac", "wav", "best"}
 logger = logging.getLogger("yt_agent")
 
-# Allowlisted config values passed to yt-dlp CLI arguments.
+# Allowlisted config and CLI values passed to yt-dlp arguments.
 _FORMAT_ALLOWLIST_RE = re.compile(r"^[A-Za-z0-9+*/\[\],._()\- ]+$")
 _SUBTITLE_LANG_RE = re.compile(r"^[A-Za-z0-9,.*\- ]+$")
+_AUDIO_QUALITY_RE = re.compile(r"^(?:[0-9]|10|[1-9][0-9]{1,3}[Kk])$")
 
 
 @dataclass(frozen=True)
@@ -109,6 +114,24 @@ def normalize_target(value: str) -> str:
     if YOUTUBE_ID_RE.fullmatch(stripped):
         return f"https://www.youtube.com/watch?v={stripped}"
     raise InvalidInputError("Target must be a full URL or an 11-character YouTube video id.")
+
+
+def normalize_audio_codec(value: str) -> str:
+    """Validate and normalize an allowlisted yt-dlp audio codec."""
+    normalized = value.casefold()
+    if normalized not in ALLOWED_AUDIO_CODECS:
+        allowed = ", ".join(sorted(ALLOWED_AUDIO_CODECS))
+        raise InvalidInputError(f"Audio codec must be one of: {allowed}.")
+    return normalized
+
+
+def normalize_audio_quality(value: str) -> str:
+    """Validate an allowlisted yt-dlp --audio-quality VBR or bitrate value."""
+    if not _AUDIO_QUALITY_RE.fullmatch(value):
+        raise InvalidInputError(
+            "Audio quality must be a VBR value (0-10) or bitrate such as 192K or 320K."
+        )
+    return value
 
 
 def _redact_args(args: list[str]) -> str:
@@ -284,6 +307,9 @@ def download_target(
     auto_subs: bool = False,
     sponsorblock: bool = False,
     sponsorblock_remove: bool = False,
+    audio_codec: str | None = None,
+    audio_quality: str | None = None,
+    preserve_dir_permissions: bool = False,
 ) -> DownloadExecution | None:
     yt_dlp = command_path()
 
@@ -294,6 +320,16 @@ def download_target(
         raise InvalidInputError(f"Invalid characters in {label}.")
     if fetch_subs and not _valid_subtitle_languages(settings.subtitle_languages):
         raise InvalidInputError("Invalid characters in subtitle_languages.")
+
+    effective_audio_codec = "mp3"
+    effective_audio_quality: str | None = None
+    if mode == "audio":
+        if audio_codec is not None:
+            effective_audio_codec = normalize_audio_codec(audio_codec)
+        if audio_quality is not None:
+            effective_audio_quality = normalize_audio_quality(audio_quality)
+    elif audio_codec is not None or audio_quality is not None:
+        raise InvalidInputError("--audio-codec and --audio-quality require --audio.")
 
     output_template = build_output_template(settings.download_root, target.info)
     args = [
@@ -311,7 +347,9 @@ def download_target(
     ]
 
     if mode == "audio":
-        args.extend(["--extract-audio", "--audio-format", "mp3"])
+        args.extend(["--extract-audio", "--audio-format", effective_audio_codec])
+        if effective_audio_quality is not None:
+            args.extend(["--audio-quality", effective_audio_quality])
 
     if settings.write_thumbnail:
         args.append("--write-thumbnail")
@@ -337,6 +375,14 @@ def download_target(
         # the separate explicit sponsorblock_remove flag.
         args.extend(["--sponsorblock-mark", "all"])
 
+    preexisting_names: set[str] | None = None
+    if preserve_dir_permissions:
+        target_dir = settings.download_root / sanitize_component(
+            target.info.channel, "Unknown Channel"
+        )
+        if target_dir.is_dir() and not target_dir.is_symlink():
+            preexisting_names = {entry.name for entry in target_dir.iterdir()}
+
     args.append(normalize_target(target.info.webpage_url))
     execution = _run_download(args)
     if execution is None:
@@ -349,13 +395,47 @@ def download_target(
         raise InvalidInputError(
             "Download output path is outside the download root directory."
         ) from exc
-    protect_private_tree(execution.output_path.parent)
+    info_json_path = discover_info_json(execution.output_path)
+    if preserve_dir_permissions:
+        _protect_downloaded_artifacts(
+            execution.output_path,
+            info_json_path,
+            preexisting_names=preexisting_names,
+        )
+    else:
+        protect_private_tree(execution.output_path.parent)
 
     return DownloadExecution(
         output_path=execution.output_path,
         stdout=execution.stdout,
-        info_json_path=discover_info_json(execution.output_path),
+        info_json_path=info_json_path,
     )
+
+
+def _protect_downloaded_artifacts(
+    output_path: Path,
+    info_json_path: Path | None,
+    *,
+    preexisting_names: set[str] | None = None,
+) -> None:
+    """Harden one downloaded media file and its matching sidecars without altering directories."""
+    stem_prefix = f"{output_path.stem}."
+    candidates: list[Path] = [output_path]
+    if info_json_path is not None:
+        candidates.append(info_json_path)
+    parent = output_path.parent
+    if parent.is_dir() and not parent.is_symlink():
+        for entry in parent.iterdir():
+            if preexisting_names is not None and entry.name in preexisting_names:
+                continue
+            if entry.name.startswith(stem_prefix):
+                candidates.append(entry)
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate in seen or candidate.is_symlink() or not candidate.is_file():
+            continue
+        seen.add(candidate)
+        protect_artifact_file(candidate)
 
 
 def record_live(

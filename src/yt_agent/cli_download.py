@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from yt_agent import yt_dlp
-from yt_agent.archive import is_archived, load_archive_entries
+from yt_agent.archive import ensure_archive_file, is_archived, load_archive_entries
 from yt_agent.cli_output import (
     DownloadOperationItem,
     _normalize_output_mode,
@@ -21,9 +23,9 @@ from yt_agent.config import Settings
 from yt_agent.errors import ExternalCommandError, InvalidInputError
 from yt_agent.events import JsonlEventWriter
 from yt_agent.indexer import index_manifest_record
-from yt_agent.manifest import append_manifest_record
+from yt_agent.manifest import append_manifest_record, ensure_manifest_file
 from yt_agent.models import DownloadTarget, ManifestRecord, VideoInfo
-from yt_agent.security import sanitize_terminal_text
+from yt_agent.security import POSIX_PRIVATE_DIR_MODE, sanitize_terminal_text
 from yt_agent.selector import parse_selection, select_results
 
 
@@ -55,6 +57,41 @@ def _read_targets_from_file(path: Path) -> list[str]:
     return [line.strip() for line in lines if line.strip() and not line.strip().startswith("#")]
 
 
+def _validate_output_dir(output_dir: Path | None) -> Path | None:
+    if output_dir is None:
+        return None
+    raw = str(output_dir)
+    if not raw or not raw.strip() or "\x00" in raw:
+        raise InvalidInputError("--output-dir must be a valid non-empty directory path.")
+    expanded = output_dir.expanduser()
+    if expanded.is_symlink():
+        raise InvalidInputError(f"--output-dir must not be a symlink: {expanded}")
+    resolved = expanded.resolve(strict=False)
+    if expanded.exists() and not expanded.is_dir():
+        raise InvalidInputError(f"--output-dir must be a directory: {expanded}")
+    return resolved
+
+
+def _validate_audio_flags(
+    mode: str,
+    audio_codec: str | None,
+    audio_quality: str | None,
+) -> tuple[str | None, str | None]:
+    if mode != "audio":
+        if audio_codec is not None:
+            raise InvalidInputError("--audio-codec requires --audio.")
+        if audio_quality is not None:
+            raise InvalidInputError("--audio-quality requires --audio.")
+        return None, None
+    normalized_codec = (
+        yt_dlp.normalize_audio_codec(audio_codec) if audio_codec is not None else None
+    )
+    normalized_quality = (
+        yt_dlp.normalize_audio_quality(audio_quality) if audio_quality is not None else None
+    )
+    return normalized_codec, normalized_quality
+
+
 def _download_targets(
     targets: list[DownloadTarget],
     settings: Settings,
@@ -66,7 +103,10 @@ def _download_targets(
     show_failure_details: bool = True,
     sponsorblock: bool = False,
     sponsorblock_remove: bool = False,
+    audio_codec: str | None = None,
+    audio_quality: str | None = None,
     events_jsonl: Path | None = None,
+    preserve_output_dir_permissions: bool = False,
     append_manifest_record_fn: Callable[[Path, ManifestRecord], None] = append_manifest_record,
     index_manifest_record_fn: Callable[..., Any] = index_manifest_record,
 ) -> list[DownloadOperationItem]:
@@ -107,15 +147,20 @@ def _download_targets(
         if events:
             events.emit("download.started", video_id=target.info.video_id, title=target.info.title)
         try:
-            execution = yt_dlp.download_target(
-                target,
-                settings,
-                mode=mode,
-                fetch_subs=fetch_subs,
-                auto_subs=auto_subs,
-                sponsorblock=sponsorblock,
-                sponsorblock_remove=sponsorblock_remove,
-            )
+            yt_dlp_kwargs: dict[str, Any] = {
+                "mode": mode,
+                "fetch_subs": fetch_subs,
+                "auto_subs": auto_subs,
+                "sponsorblock": sponsorblock,
+                "sponsorblock_remove": sponsorblock_remove,
+            }
+            if audio_codec is not None:
+                yt_dlp_kwargs["audio_codec"] = audio_codec
+            if audio_quality is not None:
+                yt_dlp_kwargs["audio_quality"] = audio_quality
+            if preserve_output_dir_permissions:
+                yt_dlp_kwargs["preserve_dir_permissions"] = True
+            execution = yt_dlp.download_target(target, settings, **yt_dlp_kwargs)
         except ExternalCommandError as exc:
             if events:
                 events.emit(
@@ -370,6 +415,9 @@ def _run_download_flow(
     lock_factory: Callable[[Path], AbstractContextManager[object]],
     lock_path: Path,
     download_targets_fn: Callable[..., list[DownloadOperationItem]],
+    audio_codec: str | None = None,
+    audio_quality: str | None = None,
+    preserve_output_dir_permissions: bool = False,
 ) -> tuple[list[DownloadTarget], list[str], list[DownloadOperationItem]]:
     normalized_output = _normalize_output_mode(output_mode)
     resolved_targets, skipped_messages = resolve_targets()
@@ -387,15 +435,61 @@ def _run_download_flow(
             "quiet": quiet or normalized_output == "json",
             "show_failure_details": normalized_output != "json",
         }
-        # Preserve compatibility for injected download functions when the
-        # opt-in SponsorBlock feature is not being used.
+        # Preserve compatibility for injected download functions when opt-in
+        # features are not being used.
         if sponsorblock or sponsorblock_remove:
             download_kwargs["sponsorblock"] = sponsorblock
             download_kwargs["sponsorblock_remove"] = sponsorblock_remove
+        if audio_codec is not None:
+            download_kwargs["audio_codec"] = audio_codec
+        if audio_quality is not None:
+            download_kwargs["audio_quality"] = audio_quality
         if events_jsonl is not None:
             download_kwargs["events_jsonl"] = events_jsonl
+        if preserve_output_dir_permissions:
+            download_kwargs["preserve_output_dir_permissions"] = True
         items = download_targets_fn(resolved_targets, settings, **download_kwargs)
     return resolved_targets, skipped_messages, items
+
+
+def _is_default_prepare_storage(prepare_storage: Callable[[Settings], None]) -> bool:
+    return (
+        getattr(prepare_storage, "__name__", None) == "_prepare_storage"
+        and getattr(prepare_storage, "__module__", None) == "yt_agent.cli"
+    )
+
+
+def _prepare_storage_with_output_dir(
+    prepare_storage: Callable[[Settings], None],
+    base_settings: Settings,
+    custom_output_dir: Path | None,
+) -> Callable[[Settings], None]:
+    if custom_output_dir is None:
+        return prepare_storage
+
+    def _prepare(effective_settings: Settings) -> None:
+        # Prepare core state paths without tightening permissions on the
+        # configured media roots or a pre-existing user-selected --output-dir.
+        if _is_default_prepare_storage(prepare_storage):
+            base_settings.ensure_state_paths()
+            ensure_archive_file(base_settings.archive_file)
+            ensure_manifest_file(base_settings.manifest_file)
+        else:
+            prepare_storage(base_settings)
+        output_dir = effective_settings.download_root
+        if output_dir.is_symlink():
+            raise OSError(f"Refusing to operate on symlink: {output_dir}")
+        if not output_dir.exists():
+            try:
+                output_dir.mkdir(parents=True, mode=POSIX_PRIVATE_DIR_MODE)
+            except FileExistsError:
+                if output_dir.is_symlink() or not output_dir.is_dir():
+                    raise
+            else:
+                if os.name != "nt":
+                    os.chmod(output_dir, POSIX_PRIVATE_DIR_MODE)
+
+    return _prepare
 
 
 def download_command(
@@ -424,8 +518,17 @@ def download_command(
     download_targets_fn: Callable[..., list[DownloadOperationItem]],
     build_download_payload: Callable[..., dict[str, Any]],
     render_download_payload: Callable[..., None],
+    output_dir: Path | None = None,
+    audio_codec: str | None = None,
+    audio_quality: str | None = None,
 ) -> dict[str, Any]:
-    settings = load_settings(config)
+    base_settings = load_settings(config)
+    resolved_output_dir = _validate_output_dir(output_dir)
+    settings = (
+        replace(base_settings, download_root=resolved_output_dir)
+        if resolved_output_dir is not None
+        else base_settings
+    )
     _validate_events_path(settings, events_jsonl)
     _validate_subtitle_flags(fetch_subs, auto_subs)
     if sponsorblock_remove:
@@ -440,6 +543,9 @@ def download_command(
             "No targets provided. Pass video URLs as arguments or use --from-file."
         )
     mode = "audio" if audio or settings.default_mode == "audio" else "video"
+    normalized_audio_codec, normalized_audio_quality = _validate_audio_flags(
+        mode, audio_codec, audio_quality
+    )
     resolve_kwargs: dict[str, Any] = {
         "select_playlist": select_playlist or select is not None,
         "use_fzf": use_fzf,
@@ -465,10 +571,15 @@ def download_command(
             settings,
             **resolve_kwargs,
         ),
-        prepare_storage=prepare_storage,
+        prepare_storage=_prepare_storage_with_output_dir(
+            prepare_storage, base_settings, resolved_output_dir
+        ),
         lock_factory=lock_factory,
         lock_path=operation_lock_path(settings),
         download_targets_fn=download_targets_fn,
+        audio_codec=normalized_audio_codec,
+        audio_quality=normalized_audio_quality,
+        preserve_output_dir_permissions=resolved_output_dir is not None,
     )
     payload = build_download_payload(
         command="download",
@@ -482,6 +593,10 @@ def download_command(
         dry_run=dry_run,
         skipped_messages=skipped_messages,
     )
+    if mode == "audio":
+        payload["audio_codec"] = normalized_audio_codec or "mp3"
+        if normalized_audio_quality is not None:
+            payload["audio_quality"] = normalized_audio_quality
     payload["sponsorblock"] = {
         "enabled": sponsorblock,
         "mode": "remove" if sponsorblock_remove else ("mark" if sponsorblock else "off"),
@@ -515,13 +630,25 @@ def grab_command(
     download_targets_fn: Callable[..., list[DownloadOperationItem]],
     build_download_payload: Callable[..., dict[str, Any]],
     render_download_payload: Callable[..., None],
+    output_dir: Path | None = None,
+    audio_codec: str | None = None,
+    audio_quality: str | None = None,
 ) -> dict[str, Any] | None:
-    settings = load_settings(config)
+    base_settings = load_settings(config)
+    resolved_output_dir = _validate_output_dir(output_dir)
+    settings = (
+        replace(base_settings, download_root=resolved_output_dir)
+        if resolved_output_dir is not None
+        else base_settings
+    )
     _validate_events_path(settings, events_jsonl)
     _validate_subtitle_flags(fetch_subs, auto_subs)
     if sponsorblock_remove:
         sponsorblock = True
     mode = "audio" if audio or settings.default_mode == "audio" else "video"
+    normalized_audio_codec, normalized_audio_quality = _validate_audio_flags(
+        mode, audio_codec, audio_quality
+    )
     results: list[VideoInfo] | None = None
 
     def _resolve_targets() -> tuple[list[DownloadTarget], list[str]]:
@@ -566,10 +693,15 @@ def grab_command(
         quiet=quiet,
         output_mode=output,
         resolve_targets=_resolve_targets,
-        prepare_storage=prepare_storage,
+        prepare_storage=_prepare_storage_with_output_dir(
+            prepare_storage, base_settings, resolved_output_dir
+        ),
         lock_factory=lock_factory,
         lock_path=operation_lock_path(settings),
         download_targets_fn=download_targets_fn,
+        audio_codec=normalized_audio_codec,
+        audio_quality=normalized_audio_quality,
+        preserve_output_dir_permissions=resolved_output_dir is not None,
     )
     if results == [] and _normalize_output_mode(output) != "json":
         console.print("No matches found.")
@@ -585,6 +717,10 @@ def grab_command(
         download_root=settings.download_root,
         dry_run=dry_run,
     )
+    if mode == "audio":
+        payload["audio_codec"] = normalized_audio_codec or "mp3"
+        if normalized_audio_quality is not None:
+            payload["audio_quality"] = normalized_audio_quality
     payload["sponsorblock"] = {
         "enabled": sponsorblock,
         "mode": "remove" if sponsorblock_remove else ("mark" if sponsorblock else "off"),

@@ -5,6 +5,7 @@ from yt_agent.library import (
     build_output_template,
     discover_info_json,
     discover_subtitle_files,
+    escape_yt_dlp_template,
     sanitize_component,
 )
 from yt_agent.models import VideoInfo
@@ -126,3 +127,24 @@ def test_sanitize_component_truncates_at_180_chars() -> None:
     long_input = "x" * 300
     result = sanitize_component(long_input, "fallback")
     assert len(result) == 180
+
+
+def test_build_output_template_escapes_yt_dlp_percent_tokens(tmp_path: Path) -> None:
+    root = tmp_path / "media%100"
+    video = VideoInfo(
+        video_id="abc123def45",
+        title="50% off %(id)s %(duration)4096d",
+        channel="Deals % Channel",
+        upload_date="2026-03-10",
+        duration_seconds=42,
+        extractor_key="youtube",
+        webpage_url="https://www.youtube.com/watch?v=abc123def45",
+    )
+
+    assert escape_yt_dlp_template("50% %(id)s") == "50%% %%(id)s"
+    output = build_output_template(root, video)
+    assert output == (
+        Path(str(root).replace("%", "%%"))
+        / "Deals %% Channel"
+        / "2026-03-10 - 50%% off %%(id)s %%(duration)4096d [abc123def45].%(ext)s"
+    )

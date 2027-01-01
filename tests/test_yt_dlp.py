@@ -11,6 +11,8 @@ from yt_agent.yt_dlp import (
     command_path,
     download_target,
     fetch_comments,
+    normalize_audio_codec,
+    normalize_audio_quality,
     normalize_target,
     record_live,
     resolve_payload,
@@ -507,3 +509,119 @@ def test_record_live_uses_only_typed_live_options(monkeypatch, tmp_path) -> None
 def test_record_live_rejects_unbounded_wait(settings) -> None:
     with pytest.raises(InvalidInputError, match="between 0 and 86400"):
         record_live(_make_target(), settings, wait_seconds=86_401)
+
+
+@pytest.mark.parametrize(
+    ("raw_codec", "expected"),
+    [
+        ("mp3", "mp3"),
+        ("m4a", "m4a"),
+        ("opus", "opus"),
+        ("flac", "flac"),
+        ("wav", "wav"),
+        ("best", "best"),
+        ("FLAC", "flac"),
+        ("OpUs", "opus"),
+    ],
+)
+def test_download_target_accepts_allowlisted_audio_codecs(
+    monkeypatch, tmp_path, raw_codec: str, expected: str
+) -> None:
+    settings = _make_settings(tmp_path)
+    captured: list[list[str]] = []
+
+    def fake_run(args, text, capture_output, check, **kwargs):
+        captured.append(list(args))
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("yt_agent.yt_dlp.shutil.which", lambda _: "/opt/homebrew/bin/yt-dlp")
+    monkeypatch.setattr("yt_agent.yt_dlp.subprocess.run", fake_run)
+
+    download_target(_make_target(), settings, mode="audio", audio_codec=raw_codec)
+    args = captured[0]
+    assert args[args.index("--audio-format") + 1] == expected
+    assert "--audio-quality" not in args
+
+
+def test_download_target_default_audio_codec_is_mp3(monkeypatch, tmp_path) -> None:
+    settings = _make_settings(tmp_path)
+    captured: list[list[str]] = []
+
+    def fake_run(args, text, capture_output, check, **kwargs):
+        captured.append(list(args))
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("yt_agent.yt_dlp.shutil.which", lambda _: "/opt/homebrew/bin/yt-dlp")
+    monkeypatch.setattr("yt_agent.yt_dlp.subprocess.run", fake_run)
+
+    download_target(_make_target(), settings, mode="audio")
+    args = captured[0]
+    assert args[args.index("--audio-format") + 1] == "mp3"
+    assert "--audio-quality" not in args
+
+
+@pytest.mark.parametrize("quality", ["0", "5", "9", "10", "64k", "128K", "192K", "320K", "1411K"])
+def test_download_target_accepts_allowlisted_audio_quality(
+    monkeypatch, tmp_path, quality: str
+) -> None:
+    settings = _make_settings(tmp_path)
+    captured: list[list[str]] = []
+
+    def fake_run(args, text, capture_output, check, **kwargs):
+        captured.append(list(args))
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("yt_agent.yt_dlp.shutil.which", lambda _: "/opt/homebrew/bin/yt-dlp")
+    monkeypatch.setattr("yt_agent.yt_dlp.subprocess.run", fake_run)
+
+    download_target(_make_target(), settings, mode="audio", audio_quality=quality)
+    args = captured[0]
+    assert args[args.index("--audio-quality") + 1] == quality
+
+
+@pytest.mark.parametrize(
+    "bad_codec",
+    ["", "   ", "ogg", "aac", "mp3;rm -rf /", "mp3\n--exec", "--exec", "flac "],
+)
+def test_normalize_and_download_reject_invalid_audio_codec(
+    monkeypatch, tmp_path, bad_codec: str
+) -> None:
+    with pytest.raises(InvalidInputError, match="Audio codec must be one of"):
+        normalize_audio_codec(bad_codec)
+
+    settings = _make_settings(tmp_path)
+    monkeypatch.setattr("yt_agent.yt_dlp.shutil.which", lambda _: "/opt/homebrew/bin/yt-dlp")
+    with pytest.raises(InvalidInputError, match="Audio codec must be one of"):
+        download_target(_make_target(), settings, mode="audio", audio_codec=bad_codec)
+
+
+@pytest.mark.parametrize(
+    "bad_quality",
+    ["", "   ", "-1", "11", "0K", "5K", "10000K", "192M", "192K;id", "0\n", " 192K", "192K "],
+)
+def test_normalize_and_download_reject_invalid_audio_quality(
+    monkeypatch, tmp_path, bad_quality: str
+) -> None:
+    with pytest.raises(InvalidInputError, match="Audio quality must be"):
+        normalize_audio_quality(bad_quality)
+
+    settings = _make_settings(tmp_path)
+    monkeypatch.setattr("yt_agent.yt_dlp.shutil.which", lambda _: "/opt/homebrew/bin/yt-dlp")
+    with pytest.raises(InvalidInputError, match="Audio quality must be"):
+        download_target(_make_target(), settings, mode="audio", audio_quality=bad_quality)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"mode": "video", "audio_codec": "flac"},
+        {"mode": "video", "audio_quality": "192K"},
+    ],
+)
+def test_download_target_rejects_audio_options_in_video_mode(
+    monkeypatch, tmp_path, kwargs: dict[str, object]
+) -> None:
+    settings = _make_settings(tmp_path)
+    monkeypatch.setattr("yt_agent.yt_dlp.shutil.which", lambda _: "/opt/homebrew/bin/yt-dlp")
+    with pytest.raises(InvalidInputError, match="require --audio"):
+        download_target(_make_target(), settings, **kwargs)

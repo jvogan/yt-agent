@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from yt_agent.catalog import CatalogStore, VideoUpsert
 from yt_agent.cli import _run_guarded, app
+from yt_agent.cli_output import MINIMUM_SAFE_YT_DLP_VERSION
 from yt_agent.errors import (
     ConfigError,
     DependencyError,
@@ -289,7 +290,7 @@ def test_doctor_deep_reports_capabilities_without_environment_secrets(
 
     def fake_run(args, **kwargs):
         versions = {
-            "/usr/bin/yt-dlp": "2026.06.09\n",
+            "/usr/bin/yt-dlp": f"{MINIMUM_SAFE_YT_DLP_VERSION}\n",
             "/usr/bin/ffprobe": "ffprobe version 8.1.2\n",
             "/usr/bin/node": "v26.4.0\n",
             "/usr/bin/whisper-cli": "whisper.cpp 1.8\n",
@@ -304,11 +305,19 @@ def test_doctor_deep_reports_capabilities_without_environment_secrets(
     payload = json.loads(result.stdout)
     capabilities = {item["name"]: item for item in payload["capabilities"]}
     assert capabilities["yt-dlp-version"]["meets_minimum"] is True
+    assert capabilities["yt-dlp-version"]["minimum_safe_version"] == "2026.12.12"
     assert capabilities["ffprobe"]["installed"] is True
     assert capabilities["ejs-runtime"]["runtimes"]["node"]["installed"] is True
     assert capabilities["ejs-runtime"]["runtimes"]["deno"]["installed"] is False
     assert capabilities["whisper-cli"]["installed"] is True
     assert capabilities["cookies"]["status"] == "not-configured"
+    assert capabilities["cookies"]["detail"] == (
+        "yt-agent does not store or expose browser cookies; configure authentication "
+        "externally in yt-dlp if needed."
+    )
+    assert payload["support"]["tui"] == (
+        "interactive catalog browser with pagination and download queueing"
+    )
     assert capabilities["po-token-provider"]["status"] == "optional"
     assert "must-not-appear" not in result.stdout
 
@@ -2988,3 +2997,327 @@ def test_clips_show_table_output(settings, monkeypatch) -> None:
     assert "Clip Hit" in result.stdout
     assert "result_id_note" in result.stdout
     assert "remote only" in result.stdout
+
+
+def test_download_output_dir_overrides_download_root(settings, monkeypatch, tmp_path) -> None:
+    custom_dir = tmp_path / "custom-downloads"
+    target = DownloadTarget(original_input="abc123def45", info=_video())
+    observed: list[tuple[object, dict[str, object]]] = []
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+    monkeypatch.setattr(
+        "yt_agent.cli._resolve_download_inputs",
+        lambda inputs, current_settings, **kwargs: (
+            observed.append((current_settings.download_root, dict(kwargs))) or ([target], [])
+        ),
+    )
+
+    def fake_download(dl_target, current_settings, **kwargs):
+        observed.append((current_settings.download_root, dict(kwargs)))
+        return DownloadExecution(
+            output_path=current_settings.download_root / "Channel" / "file.mp4",
+            stdout="",
+            info_json_path=None,
+        )
+
+    monkeypatch.setattr("yt_agent.cli.yt_dlp.download_target", fake_download)
+    monkeypatch.setattr("yt_agent.cli.index_manifest_record", lambda *args, **kwargs: None)
+
+    result = runner.invoke(
+        app,
+        ["download", "abc123def45", "--output-dir", str(custom_dir), "--output", "json"],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    payload = json.loads(result.stdout)
+    expected = custom_dir.resolve()
+    assert payload["download_root"] == str(expected)
+    assert observed[0][0] == expected
+    assert observed[1][0] == expected
+    assert "audio_codec" not in payload
+    assert "audio_quality" not in payload
+    assert "audio_codec" not in observed[1][1]
+    assert "audio_quality" not in observed[1][1]
+
+
+def test_download_output_dir_expands_tilde(settings, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    target = DownloadTarget(original_input="abc123def45", info=_video())
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+    monkeypatch.setattr(
+        "yt_agent.cli._resolve_download_inputs",
+        lambda inputs, current_settings, **kwargs: ([target], []),
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "download",
+            "abc123def45",
+            "--output-dir",
+            "~/custom-out",
+            "--dry-run",
+            "--output",
+            "json",
+        ],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["download_root"] == str((tmp_path / "custom-out").resolve())
+
+
+def test_grab_output_dir_and_audio_options(settings, monkeypatch, tmp_path) -> None:
+    custom_dir = tmp_path / "grab-audio"
+    observed: list[tuple[object, dict[str, object]]] = []
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+    monkeypatch.setattr("yt_agent.cli.yt_dlp.search", lambda query, limit: [_video()])
+
+    def fake_download(dl_target, current_settings, **kwargs):
+        observed.append((current_settings.download_root, dict(kwargs)))
+        return DownloadExecution(
+            output_path=current_settings.download_root / "Channel" / "file.flac",
+            stdout="",
+            info_json_path=None,
+        )
+
+    monkeypatch.setattr("yt_agent.cli.yt_dlp.download_target", fake_download)
+    monkeypatch.setattr("yt_agent.cli.index_manifest_record", lambda *args, **kwargs: None)
+
+    result = runner.invoke(
+        app,
+        [
+            "grab",
+            "demo",
+            "--select",
+            "1",
+            "--output-dir",
+            str(custom_dir),
+            "--audio",
+            "--audio-codec",
+            "FLAC",
+            "--audio-quality",
+            "0",
+            "--output",
+            "json",
+        ],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    payload = json.loads(result.stdout)
+    expected = custom_dir.resolve()
+    assert payload["download_root"] == str(expected)
+    assert payload["mode"] == "audio"
+    assert payload["audio_codec"] == "flac"
+    assert payload["audio_quality"] == "0"
+    assert observed[0][0] == expected
+    assert observed[0][1]["mode"] == "audio"
+    assert observed[0][1]["audio_codec"] == "flac"
+    assert observed[0][1]["audio_quality"] == "0"
+
+
+def test_download_audio_default_codec_omits_optional_kwargs(settings, monkeypatch) -> None:
+    target = DownloadTarget(original_input="abc123def45", info=_video())
+    captured_kwargs: list[dict[str, object]] = []
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+    monkeypatch.setattr(
+        "yt_agent.cli._resolve_download_inputs",
+        lambda inputs, current_settings, **kwargs: ([target], []),
+    )
+
+    def fake_download(dl_target, current_settings, **kwargs):
+        captured_kwargs.append(dict(kwargs))
+        return DownloadExecution(
+            output_path=current_settings.download_root / "Channel" / "file.mp3",
+            stdout="",
+            info_json_path=None,
+        )
+
+    monkeypatch.setattr("yt_agent.cli.yt_dlp.download_target", fake_download)
+    monkeypatch.setattr("yt_agent.cli.index_manifest_record", lambda *args, **kwargs: None)
+
+    result = runner.invoke(app, ["download", "abc123def45", "--audio", "--output", "json"])
+
+    assert result.exit_code == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["audio_codec"] == "mp3"
+    assert "audio_quality" not in payload
+    assert "audio_codec" not in captured_kwargs[0]
+    assert "audio_quality" not in captured_kwargs[0]
+
+
+@pytest.mark.parametrize("command", ["download", "grab"])
+@pytest.mark.parametrize("bad_dir", ["", "   "])
+def test_download_and_grab_reject_empty_output_dir(
+    settings, monkeypatch, command: str, bad_dir: str
+) -> None:
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+    args = (
+        [command, "abc123def45", "--output-dir", bad_dir, "--output", "json"]
+        if command == "download"
+        else [command, "demo", "--output-dir", bad_dir, "--output", "json"]
+    )
+    result = runner.invoke(app, args)
+    assert result.exit_code == 4
+    assert "non-empty directory path" in json.loads(result.stderr)["message"]
+
+
+def test_download_rejects_file_as_output_dir(settings, monkeypatch, tmp_path) -> None:
+    not_a_dir = tmp_path / "existing.txt"
+    not_a_dir.write_text("file", encoding="utf-8")
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+
+    result = runner.invoke(
+        app,
+        ["download", "abc123def45", "--output-dir", str(not_a_dir), "--output", "json"],
+    )
+
+    assert result.exit_code == 4
+    assert "must be a directory" in json.loads(result.stderr)["message"]
+
+
+@pytest.mark.parametrize("command", ["download", "grab"])
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [
+        ("--audio-codec", "flac"),
+        ("--audio-quality", "192K"),
+    ],
+)
+def test_audio_flags_require_audio_mode(
+    settings, monkeypatch, command: str, flag: str, value: str
+) -> None:
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+    args = (
+        [command, "abc123def45", flag, value, "--output", "json"]
+        if command == "download"
+        else [command, "demo", flag, value, "--output", "json"]
+    )
+    result = runner.invoke(app, args)
+    assert result.exit_code == 4
+    assert "requires --audio" in json.loads(result.stderr)["message"]
+
+
+def test_audio_flags_allowed_when_default_mode_is_audio(settings, monkeypatch) -> None:
+    from dataclasses import replace
+
+    audio_settings = replace(settings, default_mode="audio")
+    target = DownloadTarget(original_input="abc123def45", info=_video())
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: audio_settings)
+    monkeypatch.setattr(
+        "yt_agent.cli._resolve_download_inputs",
+        lambda inputs, current_settings, **kwargs: ([target], []),
+    )
+
+    result = runner.invoke(
+        app,
+        [
+            "download",
+            "abc123def45",
+            "--audio-codec",
+            "opus",
+            "--audio-quality",
+            "192K",
+            "--dry-run",
+            "--output",
+            "json",
+        ],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["mode"] == "audio"
+    assert payload["audio_codec"] == "opus"
+    assert payload["audio_quality"] == "192K"
+
+
+def test_injected_download_targets_fn_without_audio_kwargs_stays_compatible(
+    settings, monkeypatch
+) -> None:
+    from contextlib import nullcontext
+
+    from yt_agent.cli_download import _run_download_flow
+
+    target = DownloadTarget(original_input="abc123def45", info=_video())
+    called: list[str] = []
+
+    def legacy_download_targets(
+        targets,
+        current_settings,
+        *,
+        mode="video",
+        fetch_subs=False,
+        auto_subs=False,
+        quiet=False,
+        show_failure_details=True,
+    ):
+        called.append(mode)
+        return []
+
+    _, _, items = _run_download_flow(
+        settings=settings,
+        mode="audio",
+        fetch_subs=False,
+        auto_subs=False,
+        sponsorblock=False,
+        sponsorblock_remove=False,
+        events_jsonl=None,
+        dry_run=False,
+        quiet=True,
+        output_mode="json",
+        resolve_targets=lambda: ([target], []),
+        prepare_storage=lambda s: None,
+        lock_factory=lambda p: nullcontext(),
+        lock_path=settings.catalog_file.parent / "operation.lock",
+        download_targets_fn=legacy_download_targets,
+    )
+
+    assert items == []
+    assert called == ["audio"]
+
+
+def test_download_forwards_sponsorblock_and_events_jsonl_without_monkeypatching_download_targets(
+    settings, monkeypatch, tmp_path
+) -> None:
+    target = DownloadTarget(original_input="abc123def45", info=_video())
+    events_path = tmp_path / "events.jsonl"
+    captured_kwargs: list[dict[str, object]] = []
+    monkeypatch.setattr("yt_agent.cli._load_settings", lambda config=None: settings)
+    monkeypatch.setattr(
+        "yt_agent.cli._resolve_download_inputs",
+        lambda inputs, current_settings, **kwargs: ([target], []),
+    )
+
+    def fake_download(dl_target, current_settings, **kwargs):
+        captured_kwargs.append(dict(kwargs))
+        return DownloadExecution(
+            output_path=current_settings.download_root / "Channel" / "file.mp4",
+            stdout="",
+            info_json_path=None,
+        )
+
+    monkeypatch.setattr("yt_agent.cli.yt_dlp.download_target", fake_download)
+    monkeypatch.setattr("yt_agent.cli.index_manifest_record", lambda *args, **kwargs: None)
+
+    result = runner.invoke(
+        app,
+        [
+            "download",
+            "abc123def45",
+            "--sponsorblock",
+            "--events-jsonl",
+            str(events_path),
+            "--output",
+            "json",
+        ],
+    )
+
+    assert result.exit_code == 0, result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["sponsorblock"]["enabled"] is True
+    assert payload["sponsorblock"]["mode"] == "mark"
+    assert captured_kwargs[0]["sponsorblock"] is True
+    assert captured_kwargs[0]["sponsorblock_remove"] is False
+    event_lines = [
+        json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert any(event["event"] == "download.completed" for event in event_lines)

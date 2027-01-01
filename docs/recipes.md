@@ -1,16 +1,16 @@
 # Recipes
 
-These are the fastest paths through `yt-agent` for both direct terminal use and approval-safe agent use.
+These are the shortest paths through `yt-agent` for direct terminal use and for agents. Agents run requested downloads and clips directly, and preview destructive or broad operations with `--dry-run --output json`.
 
 Runnable shell examples live under [examples/scripts/](../examples/scripts/). Use them as copy-paste starters, then swap in your own URLs, IDs, and search queries.
 
 ## Four core workflows
 
-| Workflow | Best for | Human-first path | Agent-safe path |
+| Workflow | Best for | Human-first path | Agent path |
 |---|---|---|---|
-| Direct download | You already know the URL or video ID | `download URL` | `download URL --dry-run --output json`, then approved `download URL --quiet --output json` |
-| Search and curate | One-off videos, music, talks, tutorials | `search`, then `grab` | `search --output json`, then `grab --select ... --dry-run --output json` |
-| Playlist curation | Picking a subset from a playlist | `info --entries`, then `download --select-playlist` | `info --entries --output json`, then `download --select ... --dry-run --output json` |
+| Direct download | You already know the URL or video ID | `download URL` | `download URL --quiet --output json` |
+| Search and curate | One-off videos, music, talks, tutorials | `search`, then `grab` | `search --output json`, then `grab --select ... --quiet --output json` |
+| Playlist curation | Picking a subset from a playlist | `info --entries`, then `download --select-playlist` | `info --entries --output json`, then `download --select ... --quiet --output json` |
 | Library and clips | Indexing, transcript search, clip extraction | `index refresh`, `clips search`, `clips grab`, `tui` | `index ... --output json`, `clips ... --output json`, `library ... --output json` |
 
 ## Direct URL download
@@ -21,11 +21,9 @@ Human:
 yt-agent download "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 ```
 
-Approval-safe agent:
+Agent:
 
 ```bash
-yt-agent download "https://www.youtube.com/watch?v=dQw4w9WgXcQ" --dry-run --output json
-# wait for approval
 yt-agent download "https://www.youtube.com/watch?v=dQw4w9WgXcQ" --quiet --output json
 ```
 
@@ -42,8 +40,6 @@ Agent:
 
 ```bash
 yt-agent search "lofi hip hop" --limit 8 --output json
-yt-agent grab "lofi hip hop" --select 2,4 --dry-run --output json
-# wait for approval
 yt-agent grab "lofi hip hop" --select 2,4 --quiet --output json
 ```
 
@@ -60,39 +56,46 @@ Agent:
 
 ```bash
 yt-agent info "PLAYLIST_URL" --entries --output json
-yt-agent download "PLAYLIST_URL" --select 1,3,5 --dry-run --output json
-# wait for approval
 yt-agent download "PLAYLIST_URL" --select 1,3,5 --quiet --output json
 ```
 
-## Audio-only download and subtitle sidecars
+To download every entry without `--select`, preview first with `download "PLAYLIST_URL" --dry-run --output json` and check the target count.
+
+## Audio extraction and subtitle sidecars
 
 Human:
 
 ```bash
 yt-agent download dQw4w9WgXcQ --audio
+yt-agent download dQw4w9WgXcQ --audio --audio-codec flac
+yt-agent download dQw4w9WgXcQ --audio --audio-codec mp3 --audio-quality 320K --output-dir ~/Music/YouTube
 yt-agent download dQw4w9WgXcQ --fetch-subs
 ```
 
 Agent:
 
 ```bash
-yt-agent download dQw4w9WgXcQ --audio --dry-run --output json
-yt-agent download dQw4w9WgXcQ --fetch-subs --dry-run --output json
+yt-agent download dQw4w9WgXcQ --audio --audio-codec opus --quiet --output json
+yt-agent grab "lofi hip hop" --select 1 --audio --audio-quality 0 --quiet --output json
+yt-agent download dQw4w9WgXcQ --fetch-subs --quiet --output json
 ```
 
 Notes:
 
+- `--audio-codec` accepts `mp3` (default), `m4a`, `opus`, `flac`, `wav`, or `best`.
+- `--audio-quality` accepts a VBR value from `0` (best) to `10`, or a bitrate such as `192K`.
+- `--audio-codec` and `--audio-quality` require `--audio`.
+- `--output-dir PATH` replaces the configured download root for one invocation.
 - `--auto-subs` requires `--fetch-subs`.
-- `--fetch-subs` is explicit. Subtitle fetching is not automatic during `index refresh` or `index add`.
+- `--fetch-subs` is explicit. `index refresh` and `index add` fetch subtitles only when you pass it.
 
 ## Batch download from a file
 
-Create a text file with one URL or video ID per line. Blank lines and `# comments` are ignored.
+Create a text file with one URL or video ID per line. `download` skips blank lines and `# comments`. Preview a batch first, because one file can resolve to many targets.
 
 ```bash
-yt-agent download --from-file targets.txt
 yt-agent download --from-file targets.txt --dry-run --output json
+yt-agent download --from-file targets.txt --quiet --output json
 ```
 
 Starter script: [examples/scripts/batch-download-from-file.sh](../examples/scripts/batch-download-from-file.sh)
@@ -161,7 +164,7 @@ Apply catalog removals:
 yt-agent library remove VIDEO_ID
 ```
 
-`library remove` updates the catalog only. It does not delete media files.
+`library remove` updates the catalog only. Media files stay on disk.
 
 Starter script: [examples/scripts/library-cleanup-preview.sh](../examples/scripts/library-cleanup-preview.sh)
 
@@ -172,12 +175,12 @@ Starter script: [examples/scripts/library-cleanup-preview.sh](../examples/script
 - Remote index + clip: [examples/scripts/remote-index-and-clip.sh](../examples/scripts/remote-index-and-clip.sh)
 - Library cleanup preview: [examples/scripts/library-cleanup-preview.sh](../examples/scripts/library-cleanup-preview.sh)
 
-## Operator safety defaults
+## Agent defaults
 
-- Use `--dry-run` before approval-gated mutations.
-- Use `--quiet` after approval to reduce terminal chatter.
-- Use `--select` on commands that would otherwise prompt when you are in JSON mode.
-- If a mutation exits with code `7`, another `yt-agent` mutation is already running.
+- Run requested downloads, audio extractions, and clips directly with `--quiet --output json`.
+- Preview with `--dry-run` before `cleanup`, `library remove`, `repair --apply`, `backup restore`, `--force` overwrites, and unselected playlist or batch downloads.
+- Use `--select` in JSON mode on commands that would otherwise prompt.
+- If a mutation exits with code `7`, another `yt-agent` mutation is running. Wait, then retry.
 
 ## Tool-specific prompts
 
@@ -185,5 +188,5 @@ Starter script: [examples/scripts/library-cleanup-preview.sh](../examples/script
 - Claude Code: [examples/agents/claude-code.md](../examples/agents/claude-code.md)
 - Gemini CLI: [examples/agents/gemini-cli.md](../examples/agents/gemini-cli.md)
 - opencode: [examples/agents/opencode.md](../examples/agents/opencode.md)
-- antigraviti: [examples/agents/antigraviti.md](../examples/agents/antigraviti.md)
-- Generic approval-safe flows: [examples/agents/approval-safe-download.md](../examples/agents/approval-safe-download.md)
+- Antigravity: [examples/agents/antigravity.md](../examples/agents/antigravity.md)
+- Opt-in confirmation-first flow: [examples/agents/approval-safe-download.md](../examples/agents/approval-safe-download.md)

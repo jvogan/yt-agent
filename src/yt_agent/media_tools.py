@@ -11,6 +11,7 @@ from pathlib import Path
 from yt_agent.catalog import CatalogStore
 from yt_agent.config import Settings
 from yt_agent.errors import DependencyError, ExternalCommandError, InvalidInputError
+from yt_agent.library import sanitize_file_id
 from yt_agent.models import CatalogVideo
 from yt_agent.security import protect_artifact_file
 from yt_agent.yt_dlp import optional_tool_path
@@ -164,7 +165,16 @@ def plan_preview(
     duration = float(video.duration_seconds or 0)
     if duration <= 0:
         raise InvalidInputError("Video duration is required to build an evenly sampled sheet.")
-    output = dest or settings.clips_root / "previews" / f"{video_id}-contact-sheet.jpg"
+    if dest is None:
+        preview_root = settings.clips_root / "previews"
+        safe_id = sanitize_file_id(video_id)
+        output = preview_root / f"{safe_id}-contact-sheet.jpg"
+        try:
+            output.resolve(strict=False).relative_to(preview_root.resolve(strict=False))
+        except ValueError as exc:
+            raise InvalidInputError("Preview output path escapes the previews directory.") from exc
+    else:
+        output = dest
     if output.suffix.casefold() not in {".jpg", ".jpeg", ".png"}:
         raise InvalidInputError("Contact sheet output must be .jpg, .jpeg, or .png.")
     gif_path = output.with_name(f"{output.stem}.gif") if gif else None

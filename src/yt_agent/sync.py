@@ -93,6 +93,13 @@ class SourceStore:
         ]
         return sorted(sources, key=lambda item: item.name.casefold())
 
+    def get(self, name: str) -> SavedSource | None:
+        normalized_name = name.strip().casefold()
+        for source in self.list():
+            if source.name.casefold() == normalized_name:
+                return source
+        return None
+
     def save(self, sources: Sequence[SavedSource]) -> None:
         ordered = sorted(sources, key=lambda item: item.name.casefold())
         payload = {

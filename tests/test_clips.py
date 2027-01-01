@@ -632,3 +632,53 @@ def test_extract_clip_for_range_clamps_negative_start_and_uses_catalog_video(
         "mode": "accurate",
         "prefer_remote": True,
     }
+
+
+def test_extract_resolved_clip_escapes_percent_in_remote_output_template(
+    settings, monkeypatch, tmp_path: Path
+) -> None:
+    from dataclasses import replace
+
+    percent_settings = replace(settings, clips_root=tmp_path / "clips%100")
+    info = VideoInfo(
+        video_id="abc123def45",
+        title="50% off %(id)s %(duration)4096d",
+        channel="Channel % 1",
+        upload_date="2026-03-07",
+        duration_seconds=120,
+        extractor_key="youtube",
+        webpage_url="https://www.youtube.com/watch?v=abc123def45",
+        original_url="https://www.youtube.com/watch?v=abc123def45",
+    )
+    recorded: list[list[str]] = []
+
+    def fake_run(args: list[str], message: str) -> None:
+        recorded.append(args)
+        raw_template = args[args.index("--output") + 1]
+        # Simulate yt-dlp interpreting %% as a literal %.
+        expanded = raw_template.replace(".%(ext)s", ".mp4").replace("%%", "%")
+        created = Path(expanded)
+        created.parent.mkdir(parents=True, exist_ok=True)
+        created.write_bytes(b"clip")
+
+    monkeypatch.setattr("yt_agent.clips.command_path", lambda: "/usr/local/bin/yt-dlp")
+    monkeypatch.setattr("yt_agent.clips._run", fake_run)
+
+    extraction = _extract_resolved_clip(
+        percent_settings,
+        info,
+        media_path=None,
+        label="segment",
+        start_seconds=2.0,
+        end_seconds=4.0,
+        mode="fast",
+        prefer_remote=True,
+    )
+
+    template_arg = recorded[0][recorded[0].index("--output") + 1]
+    assert template_arg.endswith(".%(ext)s")
+    prefix = template_arg.removesuffix(".%(ext)s")
+    assert "clips%%100" in prefix
+    assert "50%% off %%(id)s %%(duration)4096d" in prefix
+    assert "%" not in prefix.replace("%%", "")
+    assert extraction.output_path.exists()

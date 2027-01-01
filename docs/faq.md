@@ -1,8 +1,8 @@
 # FAQ
 
-## Why not just use `yt-dlp`?
+## Why not use `yt-dlp` directly?
 
-If plain `yt-dlp` already covers your workflow, use it directly. `yt-agent` adds higher-level ergonomics around it: safer defaults, a local catalog, transcript and chapter search, clip workflows, and agent-friendly JSON or dry-run modes. See [concepts.md](concepts.md), [architecture.md](architecture.md), and [agent-workflows.md](agent-workflows.md).
+If plain `yt-dlp` already covers your workflow, use it directly. `yt-agent` adds a local catalog, transcript and chapter search, clip extraction, curation, sync, and JSON or dry-run modes for agents on top of it. See [concepts.md](concepts.md), [architecture.md](architecture.md), and [agent-workflows.md](agent-workflows.md).
 
 ## Does `yt-agent` support Windows?
 
@@ -10,7 +10,7 @@ Windows support is currently experimental. Core CLI flows may work, but the proj
 
 ## How do I update `yt-dlp`?
 
-Update `yt-dlp` with the same package manager you used to install it. For the documented paths, that usually means `brew upgrade yt-dlp` on macOS or `python3 -m pip install -U yt-dlp` on Linux. Afterward, rerun `yt-agent doctor` to confirm the binary is still on `PATH`; see [getting-started.md](getting-started.md) and [troubleshooting.md](troubleshooting.md).
+Update `yt-dlp` with the same package manager you used to install it: `brew upgrade yt-dlp` on macOS or `python3 -m pip install -U yt-dlp` on Linux. Then run `yt-agent doctor --deep` to confirm the version is `2026.12.12` or later; see [getting-started.md](getting-started.md) and [troubleshooting.md](troubleshooting.md).
 
 ## Why does clip extraction use `ffmpeg`?
 
@@ -30,12 +30,12 @@ Most slowdowns come from the external `yt-dlp` layer, network conditions, or You
 
 ## Can I use this with Codex or Claude Code?
 
-Yes. The CLI is designed to work well with coding agents through `--output json`, `--dry-run`, `--select`, and `--quiet`. Start with [agent-workflows.md](agent-workflows.md), then use the prompt starters in [examples/agents/codex.md](../examples/agents/codex.md) and [examples/agents/claude-code.md](../examples/agents/claude-code.md).
+Yes. Coding agents drive the CLI through `--output json`, `--select`, `--quiet`, and `--dry-run`. Start with [agent-workflows.md](agent-workflows.md), then use the prompt starters in [examples/agents/codex.md](../examples/agents/codex.md) and [examples/agents/claude-code.md](../examples/agents/claude-code.md), or install [skills/yt-agent/SKILL.md](../skills/yt-agent/SKILL.md) as a skill.
 
 ## Is `yt-agent` affiliated with YouTube?
 
-No. `yt-agent` is an independent tool and is not affiliated with YouTube or Google. See the responsible-use note in [README.md](../README.md).
+No. `yt-agent` is an independent tool and is not affiliated with YouTube or Google. See [README.md](../README.md).
 
 ## What about age-restricted videos?
 
-`yt-agent` does not add a special bypass for age-restricted content. If access requires authentication or cookies, that has to be solved at the `yt-dlp` layer, and those credentials should be treated as local secrets rather than repo data. See [README.md](../README.md) for the responsible-use warning and [troubleshooting.md](troubleshooting.md) for general recovery steps.
+`yt-agent` has no age-restriction bypass. Videos that need a signed-in session work only when `yt-dlp` itself has cookies configured, for example in a `yt-dlp` config file outside the repository. `yt-agent` never reads, stores, or prints those cookies. Run `yt-agent doctor --deep` to see the cookie diagnostic, and see [troubleshooting.md](troubleshooting.md) for exit code `6` failures.

@@ -77,7 +77,7 @@ class SourceItem:
 
 
 class YtAgentTui(App[None]):
-    """Read-mostly TUI backed by the local catalog."""
+    """Interactive catalog TUI backed by SQLite with pagination and download queueing."""
 
     CSS = """
     Screen {

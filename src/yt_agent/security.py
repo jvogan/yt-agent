@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import tempfile
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -17,6 +18,7 @@ __all__ = [
     "POSIX_PRIVATE_DIR_MODE",
     "POSIX_PRIVATE_FILE_MODE",
     "sanitize_terminal_text",
+    "sanitize_multiline_terminal_text",
     "sanitize_json_payload",
     "atomic_write_artifact_text",
     "atomic_write_text",
@@ -56,6 +58,15 @@ def sanitize_terminal_text(value: object) -> str:
     text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
     text = CONTROL_CHAR_RE.sub("", text)
     return WHITESPACE_RE.sub(" ", text).strip()
+
+
+def sanitize_multiline_terminal_text(value: object) -> str:
+    """Strip terminal escape and control bytes while preserving newlines and tabs."""
+
+    text = str(value)
+    text = ANSI_ESCAPE_RE.sub("", text)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return CONTROL_CHAR_RE.sub("", text)
 
 
 def sanitize_json_payload(value: Any) -> Any:
@@ -166,9 +177,20 @@ def protect_artifact_file(path: Path) -> None:
 
     if path.is_symlink():
         raise OSError(f"Refusing to operate on symlink: {path}")
-    if not path.is_file():
-        raise OSError(f"Artifact is not a regular file: {path}")
-    _chmod(path, POSIX_PRIVATE_FILE_MODE)
+    if os.name == "nt":
+        if not path.is_file():
+            raise OSError(f"Artifact is not a regular file: {path}")
+        return
+    fd = os.open(path, _private_file_flags(os.O_RDONLY))
+    try:
+        stat_result = os.fstat(fd)
+        if not stat.S_ISREG(stat_result.st_mode):
+            raise OSError(f"Artifact is not a regular file: {path}")
+        if stat_result.st_nlink != 1:
+            raise OSError(f"Refusing to operate on hardlinked file: {path}")
+        os.fchmod(fd, POSIX_PRIVATE_FILE_MODE)
+    finally:
+        os.close(fd)
 
 
 def ensure_private_directory(path: Path) -> None:
