@@ -55,6 +55,8 @@ The format is inspired by Keep a Changelog, and this project follows pre-1.0 sem
 
 ### CI
 
+- Added Python 3.15 to the macOS/Linux test matrix and a Docker build with non-root runtime,
+  required-tool, and CLI smoke checks.
 - Pinned `actions/checkout`, `actions/setup-python`, and `astral-sh/setup-uv` in the release
   workflow to the same commit SHAs as the CI workflow.
 - Updated `Dockerfile` to `uv 0.14.0`, `yt-dlp[default] 2026.12.12`, and a non-root `ytuser`
