@@ -6,7 +6,7 @@
 
 You can also export transcripts, play local media at clip timestamps in `mpv`, and browse the catalog in a Textual TUI. The repository includes prompt starters for Claude Code, Codex, Gemini CLI, Antigravity, and opencode.
 
-This README describes the unreleased 0.4.0 version. Install from the repository to use these commands; the latest PyPI release is 0.3.0.
+This README describes version 0.4.0.
 
 ## Contents
 
@@ -27,11 +27,11 @@ This README describes the unreleased 0.4.0 version. Install from the repository 
 `yt-agent` requires Python 3.11 or later and `yt-dlp`. Install the CLI with `uv`:
 
 ```bash
-uv tool install git+https://github.com/jvogan/yt-agent
+uv tool install yt-agent
 yt-agent --version
 ```
 
-With `pipx`, run `pipx install git+https://github.com/jvogan/yt-agent`. For the latest published release, use `uv tool install yt-agent` or `pipx install yt-agent`; the 0.4.0 features below require a source install until 0.4.0 is published.
+With `pipx`, run `pipx install yt-agent`. To install from source, use `uv tool install git+https://github.com/jvogan/yt-agent` or `pipx install git+https://github.com/jvogan/yt-agent`. Upgrade an existing package installation with `uv tool upgrade yt-agent` or `pipx upgrade yt-agent`.
 
 Install `yt-dlp` and the optional tools:
 

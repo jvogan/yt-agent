@@ -11,7 +11,7 @@ description: >-
 
 # yt-agent
 
-`yt-agent` (0.4.0 source version) is a terminal CLI built on `yt-dlp`. It downloads YouTube media
+`yt-agent` (version 0.4.0) is a terminal CLI built on `yt-dlp`. It downloads YouTube media
 into an organized local tree, records each download in an append-only manifest, and indexes
 metadata, chapters, transcripts, and comments into a SQLite FTS5 catalog that you can search and
 clip from. It accepts YouTube URLs and YouTube video IDs only.
@@ -19,13 +19,13 @@ clip from. It accepts YouTube URLs and YouTube video IDs only.
 ## Install
 
 ```bash
-uv tool install git+https://github.com/jvogan/yt-agent
+uv tool install "yt-agent>=0.4.0"
 yt-agent --version
 ```
 
-This skill describes the unreleased 0.4.0 command surface. Until 0.4.0 is published,
-install from source as shown above; `uv tool install yt-agent` currently installs 0.3.0
-and lacks the new commands and audio flags. Check `yt-agent --version` before using them.
+This skill requires `yt-agent` 0.4.0 or later. Upgrade an existing package installation
+with `uv tool upgrade yt-agent`, then check `yt-agent --version` before using these commands.
+For a source installation, use `uv tool install git+https://github.com/jvogan/yt-agent`.
 
 Install the runtime tools:
 

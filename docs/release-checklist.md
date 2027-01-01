@@ -32,7 +32,7 @@ Use this checklist before each tagged release.
 ## GitHub release prep
 
 - Draft release notes from `CHANGELOG.md`.
-- Replace the 0.4.0 source-install notices in the README, getting-started guide, agent workflows, and skill once that version is published to PyPI; update the changelog's release date at tagging time.
+- Align installation and minimum-version guidance in the README, getting-started guide, agent workflows, and skill with the release; update the changelog's release date at tagging time.
 - Clean `dist/` before building and verify `twine check dist/*` against only the current release artifacts.
 - Delete stale merged remote branches after confirming they are no longer needed.
 - Verify repository description, topics, and social preview image are up to date.

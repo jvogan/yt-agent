@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is inspired by Keep a Changelog, and this project follows pre-1.0 semantic versioning.
 
-## [0.4.0] - Unreleased
+## [0.4.0] - 2027-01-01
 
 ### Added
 
@@ -67,8 +67,8 @@ The format is inspired by Keep a Changelog, and this project follows pre-1.0 sem
 
 ### Documentation
 
-- Distinguished the 0.4.0 source installation from the published 0.3.0 package and aligned agent
-  recipes with command-specific `--quiet`, repair preview, and overwrite flags.
+- Aligned installation guidance with the 0.4.0 release and agent recipes with command-specific
+  `--quiet`, repair preview, and overwrite flags.
 - Rewrote `skills/yt-agent/SKILL.md` for the 0.4.0 command surface. Agents run requested
   downloads, audio extractions, and clips directly and preview destructive or broad operations
   with `--dry-run`. The skill no longer depends on relative links into `docs/`.

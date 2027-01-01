@@ -23,14 +23,14 @@ brew install yt-dlp ffmpeg       # macOS
 # python3 -m pip install -U yt-dlp && sudo apt-get install -y ffmpeg  # Linux
 
 # 2. Install yt-agent
-uv tool install git+https://github.com/jvogan/yt-agent
+uv tool install "yt-agent>=0.4.0"
 yt-agent --version
 
 # 3. Verify
 yt-agent doctor --deep --output json
 ```
 
-This guide and the skill require the 0.4.0 source version until it is published on PyPI; `uv tool install yt-agent` currently installs 0.3.0. `ffmpeg` is required for audio extraction and local clip extraction. `fzf` is optional. To give an agent the full command contract, install [skills/yt-agent/SKILL.md](../skills/yt-agent/SKILL.md) as a skill.
+This guide and the skill require `yt-agent` 0.4.0 or later. Upgrade an existing package installation with `uv tool upgrade yt-agent`. `ffmpeg` is required for audio extraction and local clip extraction. `fzf` is optional. To give an agent the full command contract, install [skills/yt-agent/SKILL.md](../skills/yt-agent/SKILL.md) as a skill.
 
 ## Core workflows
 
